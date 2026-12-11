@@ -1,20 +1,19 @@
 // Pull every configured track from the data source, store the new snapshot,
 // and record what changed (new PBs, new pilots, new track records).
-import fs from 'node:fs';
-import path from 'node:path';
-import { DATA_DIR, loadConfig, loadDotEnv, readJson, writeJson } from './util.js';
+import { loadConfig, loadDotEnv } from './util.js';
 import { createSource } from './sources/index.js';
+import { createStore } from './store.js';
 import { diffLeaderboards, rankRows } from './leaderboard.js';
+import { derivePilots } from './derive.js';
 
-export async function runUpdate({ env = process.env, config = loadConfig(), dataDir = DATA_DIR, log = console.log } = {}) {
+export async function runUpdate({ env = process.env, config = loadConfig(), store = createStore(env), log = console.log } = {}) {
   const source = createSource(env);
   const now = env.MOCK_NOW && source.name === 'mock' ? new Date(env.MOCK_NOW).toISOString() : new Date().toISOString();
-  const metaFile = path.join(dataDir, 'meta.json');
-  let meta = readJson(metaFile, null);
+  let meta = await store.get('meta');
 
   if (meta && meta.source !== source.name) {
     log(`Data source changed from ${meta.source} to ${source.name}: starting fresh history.`);
-    fs.rmSync(dataDir, { recursive: true, force: true });
+    await store.clear();
     meta = null;
   }
 
@@ -23,25 +22,25 @@ export async function runUpdate({ env = process.env, config = loadConfig(), data
     try { trackInfo = await source.getTrackInfo(config); } catch (e) { log(`Track names unavailable: ${e.message}`); }
   }
 
-  const history = readJson(path.join(dataDir, 'history.json'), []);
-  const queue = readJson(path.join(dataDir, 'notify-queue.json'), []);
+  const history = (await store.get('history', [])) || [];
+  const queue = (await store.get('notify-queue', [])) || [];
   const seen = new Set(history.map((e) => e.id));
-  const tracksMeta = [];
+  const writes = {};
+  const boards = [];
   let failures = 0;
   let newEvents = 0;
 
   for (const t of config.tracks) {
     const info = trackInfo.get(Number(t.id)) || {};
     const track = { id: t.id, name: t.name || info.name || `Track ${t.id}`, scenery: t.scenery || info.scenery || null };
-    const file = path.join(dataDir, 'leaderboards', `${t.id}.json`);
-    const prev = readJson(file, null);
+    const prev = await store.get(`track:${t.id}`);
     let rows;
     try {
       rows = rankRows(await source.getLeaderboard(track, config));
     } catch (e) {
       failures++;
       log(`! ${track.name}: ${e.message}`);
-      if (prev) tracksMeta.push(prev.summary);
+      if (prev) boards.push({ track: prev.summary, rows: prev.rows });
       continue;
     }
     const events = diffLeaderboards(prev?.rows ?? null, rows, track, now).filter((e) => !seen.has(e.id));
@@ -57,16 +56,18 @@ export async function runUpdate({ env = process.env, config = loadConfig(), data
       lastChange: events.length ? now : prev?.summary?.lastChange ?? null,
       updatedAt: now,
     };
-    writeJson(file, { summary, rows });
-    tracksMeta.push(summary);
+    writes[`track:${t.id}`] = { summary, rows };
+    boards.push({ track: summary, rows });
     log(`${track.name}: ${rows.length} pilots, ${prev ? events.length + ' new results' : 'baseline saved'}`);
   }
 
   history.sort((a, b) => String(b.seenAt).localeCompare(String(a.seenAt)));
   history.length = Math.min(history.length, config.historyLimit ?? 5000);
-  writeJson(path.join(dataDir, 'history.json'), history);
-  writeJson(path.join(dataDir, 'notify-queue.json'), queue.slice(-500));
-  writeJson(metaFile, { source: source.name, updatedAt: now, tracks: tracksMeta });
+  writes.history = history;
+  writes['notify-queue'] = queue.slice(-500);
+  writes.pilots = derivePilots(boards);
+  writes.meta = { source: source.name, updatedAt: now, raceModeLabel: config.raceModeLabel, simVersion: config.simVersion, tracks: boards.map((b) => b.track) };
+  await store.setMany(writes);
 
   if (failures && failures === config.tracks.length) throw new Error('Every track failed to update.');
   return { newEvents, failures };

@@ -7,7 +7,7 @@ import { diffLeaderboards, rankRows } from '../src/leaderboard.js';
 import { normalizeRow, parseLapTime, createVelocidroneSource } from '../src/sources/velocidrone.js';
 import { formatTime } from '../src/util.js';
 import { runUpdate } from '../src/update.js';
-import { runBuild } from '../src/build.js';
+import { fileStore, supabaseStore } from '../src/store.js';
 import { runNotify, eventToEmbed } from '../src/notify.js';
 
 const track = { id: 1, name: 'Test Track', scenery: 'Test Scene' };
@@ -63,28 +63,42 @@ test('API source sends post_data with a bearer token and rejects HTML replies', 
   await assert.rejects(bad.getLeaderboard({ id: 1 }, {}), /expected JSON/);
 });
 
-test('mock update, build and Discord notify run end to end', async () => {
+test('mock update and Discord notify run end to end', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vdlb-'));
-  const dataDir = path.join(dir, 'data');
-  const distDir = path.join(dir, 'dist');
-  const config = { siteTitle: 'T', simVersion: '1.16', raceMode: 6, tracks: [{ id: 1001, name: 'A' }, { id: 1002, name: 'B' }] };
+  const store = fileStore(dir);
+  const config = { simVersion: '1.16', raceMode: 6, tracks: [{ id: 1001, name: 'A' }, { id: 1002, name: 'B' }] };
   const quiet = () => {};
-  await runUpdate({ env: { VD_SOURCE: 'mock', MOCK_NOW: '2026-12-10T00:00:00Z' }, config, dataDir, log: quiet });
-  const r = await runUpdate({ env: { VD_SOURCE: 'mock', MOCK_NOW: '2026-12-11T00:00:00Z' }, config, dataDir, log: quiet });
+  await runUpdate({ env: { VD_SOURCE: 'mock', MOCK_NOW: '2026-12-10T00:00:00Z' }, config, store, log: quiet });
+  const r = await runUpdate({ env: { VD_SOURCE: 'mock', MOCK_NOW: '2026-12-11T00:00:00Z' }, config, store, log: quiet });
   assert.ok(r.newEvents > 0, 'a day of mock time should produce new results');
-
-  const built = runBuild({ config, dataDir, distDir, log: quiet });
-  assert.equal(built.tracks, 2);
-  assert.match(fs.readFileSync(path.join(distDir, 'tracks', '1001.html'), 'utf8'), /<table id="board">/);
-  assert.ok(fs.existsSync(path.join(distDir, 'data', 'pilots.json')));
+  const pilots = await store.get('pilots');
+  assert.ok(pilots.length > 10 && pilots[0].overallRank === 1 && pilots[0].slug);
+  assert.equal((await store.get('meta')).tracks.length, 2);
+  assert.ok((await store.get('track:1001')).rows.length > 0);
 
   const posts = [];
   const fetchImpl = async (url, opts) => { posts.push(JSON.parse(opts.body)); return new Response('{}', { status: 200 }); };
-  const n = await runNotify({ env: { DISCORD_WEBHOOK_URL: 'https://discord.test/hook', SITE_URL: 'https://x.test' }, dataDir, fetchImpl, log: quiet });
+  const n = await runNotify({ env: { DISCORD_WEBHOOK_URL: 'https://discord.test/hook', SITE_URL: 'https://x.test' }, store, fetchImpl, log: quiet });
   assert.equal(n, Math.min(r.newEvents, 25));
   assert.ok(posts.every((p) => p.embeds ? p.embeds.length <= 10 : p.content));
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'notify-queue.json'), 'utf8')), []);
+  assert.deepEqual(await store.get('notify-queue'), []);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('Supabase store reads and upserts site_data with the service key', async () => {
+  const calls = [];
+  const fetchImpl = async (url, opts = {}) => {
+    calls.push({ url, opts });
+    if (!opts.method) return new Response(JSON.stringify([{ value: { a: 1 } }]), { status: 200 });
+    return new Response('', { status: 201 });
+  };
+  const s = supabaseStore('https://proj.supabase.co/', 'svc', fetchImpl);
+  assert.deepEqual(await s.get('meta'), { a: 1 });
+  assert.equal(calls[0].url, 'https://proj.supabase.co/rest/v1/site_data?key=eq.meta&select=value');
+  assert.equal(calls[0].opts.headers.Authorization, 'Bearer svc');
+  await s.setMany({ meta: { b: 2 } });
+  assert.match(calls[1].opts.headers.Prefer, /merge-duplicates/);
+  assert.equal(JSON.parse(calls[1].opts.body)[0].key, 'meta');
 });
 
 test('record embed mentions the previous holder', () => {
@@ -92,5 +106,5 @@ test('record embed mentions the previous holder', () => {
   const embed = eventToEmbed(e, 'https://x.test/');
   assert.match(embed.title, /record/);
   assert.match(embed.description, /A's 50\.000/);
-  assert.equal(embed.url, 'https://x.test/tracks/1.html');
+  assert.equal(embed.url, 'https://x.test/#/tracks/1');
 });

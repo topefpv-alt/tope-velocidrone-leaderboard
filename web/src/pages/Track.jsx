@@ -1,0 +1,72 @@
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useSite, dateOnly } from '../lib.js';
+import { Flag, Loading, Rel, Search, Time } from '../components/ui.jsx';
+import { Feed } from '../components/Feed.jsx';
+import { formatDelta, slugMap, slugOf } from '../leaderboard-utils.js';
+
+export default function Track() {
+  const { id } = useParams();
+  const board = useSite(`track:${id}`);
+  const history = useSite('history');
+  const pilots = useSite('pilots');
+  const [q, setQ] = useState('');
+  const slugs = useMemo(() => slugMap(pilots.data), [pilots.data]);
+  if (board.loading) return <Loading what="track" />;
+  if (!board.data) return <div className="notice">Unknown track.</div>;
+  const { summary: t, rows } = board.data;
+  const record = rows[0]?.time;
+  const shown = q ? rows.filter((r) => r.pilot.toLowerCase().includes(q.toLowerCase())) : rows;
+  const events = (history.data || []).filter((e) => String(e.trackId) === String(id));
+  const progression = events.filter((e) => e.record);
+
+  return (
+    <>
+      <div className="crumbs"><Link to="/tracks">Leaderboards</Link> / {t.scenery}</div>
+      <div className="event-hero">
+        <div>
+          <h1>{t.name}</h1>
+          <p className="lead">{rows.length} pilots{t.lastChange && <> · last new time <Rel iso={t.lastChange} /></>}</p>
+        </div>
+        {rows[0] && (
+          <div className="card glow" style={{ minWidth: 240 }}>
+            <div className="kicker" style={{ marginBottom: 6 }}>Track record</div>
+            <div className="record grad-text" style={{ font: '700 38px var(--mono)' }}><Time s={record} /></div>
+            <div className="muted"><Flag code={rows[0].country} /> {rows[0].pilot}</div>
+          </div>
+        )}
+      </div>
+      <div className="cols" style={{ marginTop: 24 }}>
+        <section>
+          <div className="row" style={{ marginBottom: 12 }}><Search value={q} onChange={setQ} /></div>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>#</th><th>Pilot</th><th className="num">Time</th><th className="num">Gap</th><th className="hide-sm">Quad</th><th className="hide-sm">Set</th></tr></thead>
+              <tbody>
+                {shown.map((r) => {
+                  const slug = slugOf(r, slugs);
+                  return (
+                    <tr key={r.rank} className={r.rank === 1 ? 'podium-1' : ''}>
+                      <td className={`pos pos-${r.rank}`}>{r.rank}</td>
+                      <td><span className="pilot-cell"><Flag code={r.country} />{slug ? <Link to={`/pilots/${slug}`}>{r.pilot}</Link> : r.pilot}</span></td>
+                      <td className="num"><Time s={r.time} /></td>
+                      <td className="num mono muted">{r.rank === 1 ? '' : formatDelta(r.time - record)}</td>
+                      <td className="hide-sm muted">{r.model}</td>
+                      <td className="hide-sm dim" title={dateOnly(r.setAt)}><Rel iso={r.setAt} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <aside>
+          <h2>Record progression</h2>
+          {progression.length ? <Feed events={progression} showTrack={false} pilotSlugs={slugs} /> : <div className="notice">The record hasn't changed since tracking started.</div>}
+          <h2>Recent results</h2>
+          <Feed events={events.slice(0, 15)} showTrack={false} pilotSlugs={slugs} />
+        </aside>
+      </div>
+    </>
+  );
+}

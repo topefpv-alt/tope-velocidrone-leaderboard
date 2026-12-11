@@ -1,24 +1,28 @@
 // Interactive Discord bot: /leaderboard, /pilot, /recent, /records.
-// It reads the JSON the website publishes, so it never calls VelociDrone itself.
-// Env: DISCORD_BOT_TOKEN, DISCORD_CLIENT_ID, SITE_URL, optional DISCORD_GUILD_ID (instant command updates in one server).
+// It reads the public leaderboard data from Supabase, so it never calls VelociDrone itself.
+// Env: DISCORD_BOT_TOKEN, DISCORD_CLIENT_ID, SUPABASE_URL, SUPABASE_ANON_KEY, SITE_URL,
+// optional DISCORD_GUILD_ID (instant command updates in one server).
 import { Client, EmbedBuilder, Events, GatewayIntentBits, REST, Routes, SlashCommandBuilder } from 'discord.js';
 
-const { DISCORD_BOT_TOKEN, DISCORD_CLIENT_ID, DISCORD_GUILD_ID } = process.env;
+const { DISCORD_BOT_TOKEN, DISCORD_CLIENT_ID, DISCORD_GUILD_ID, SUPABASE_URL, SUPABASE_ANON_KEY } = process.env;
 const SITE_URL = (process.env.SITE_URL || '').replace(/\/+$/, '');
-for (const [k, v] of Object.entries({ DISCORD_BOT_TOKEN, DISCORD_CLIENT_ID, SITE_URL })) {
+for (const [k, v] of Object.entries({ DISCORD_BOT_TOKEN, DISCORD_CLIENT_ID, SUPABASE_URL, SUPABASE_ANON_KEY, SITE_URL })) {
   if (!v) { console.error(`Missing ${k}. See README.md, "Discord bot".`); process.exit(1); }
 }
 
 // ---------- data, cached for two minutes ----------
 const cache = new Map();
-async function getJson(rel) {
-  const hit = cache.get(rel);
+// Keys in the site_data table: meta, history, pilots, track:<id>
+async function getJson(key) {
+  const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 120_000) return hit.value;
-  const res = await fetch(`${SITE_URL}/data/${rel}`);
-  if (!res.ok) throw new Error(`Couldn't load ${rel} (HTTP ${res.status})`);
-  const value = await res.json();
-  cache.set(rel, { at: Date.now(), value });
-  return value;
+  const url = `${SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/site_data?key=eq.${encodeURIComponent(key)}&select=value`;
+  const res = await fetch(url, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` } });
+  if (!res.ok) throw new Error(`Couldn't load ${key} (HTTP ${res.status})`);
+  const rows = await res.json();
+  if (!rows.length) throw new Error(`No ${key} data yet`);
+  cache.set(key, { at: Date.now(), value: rows[0].value });
+  return rows[0].value;
 }
 
 const fmt = (s) => (s < 60 ? s.toFixed(3) : `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, '0')}`);
@@ -45,38 +49,38 @@ const commands = [
 
 const handlers = {
   async leaderboard(i) {
-    const meta = await getJson('meta.json');
+    const meta = await getJson('meta');
     const track = findTrack(meta, i.options.getString('track', true));
     if (!track) return i.editReply('No track by that name. Start typing and pick one from the list.');
-    const { rows } = await getJson(`tracks/${track.id}.json`);
+    const { rows } = await getJson(`track:${track.id}`);
     const n = i.options.getInteger('count') ?? 10;
     const lines = rows.slice(0, n).map((r) => `\`${String(r.rank).padStart(2)}\` ${flag(r.country)}**${r.pilot}** \`${fmt(r.time)}\`${r.rank > 1 ? ` ${delta(r.time - rows[0].time)}` : ''}`);
-    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle(track.name).setURL(`${SITE_URL}/tracks/${track.id}.html`)
+    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle(track.name).setURL(`${SITE_URL}/#/tracks/${track.id}`)
       .setDescription(lines.join('\n') || 'No times yet.').setFooter({ text: `${rows.length} pilots${track.scenery ? ' · ' + track.scenery : ''}` })] });
   },
   async pilot(i) {
     const q = i.options.getString('name', true).toLowerCase();
-    const pilots = await getJson('pilots.json');
+    const pilots = await getJson('pilots');
     const p = pilots.find((x) => x.name.toLowerCase() === q) || pilots.find((x) => x.name.toLowerCase().includes(q));
     if (!p) return i.editReply('No pilot by that name on the tracked leaderboards.');
     const lines = p.tracks.sort((a, b) => a.rank - b.rank).map((t) => `**#${t.rank}**/${t.entries} ${t.trackName} \`${fmt(t.time)}\``);
-    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle(`${flag(p.country)}${p.name}`).setURL(`${SITE_URL}/pilots/${p.slug}.html`)
+    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle(`${flag(p.country)}${p.name}`).setURL(`${SITE_URL}/#/pilots/${p.slug}`)
       .setDescription(lines.join('\n')).addFields(
         { name: 'Overall', value: `#${p.overallRank}`, inline: true },
         { name: 'Score', value: String(p.score), inline: true },
         { name: 'Records', value: String(p.wins), inline: true })] });
   },
   async recent(i) {
-    const history = await getJson('history.json');
+    const history = await getJson('history');
     const lines = history.slice(0, 10).map((e) => {
       const tag = e.record ? '🏆' : e.type === 'pb' ? '⚡' : '🛫';
       const extra = e.type === 'pb' ? ` (${delta(e.time - e.prevTime)}, #${e.rank})` : ` (#${e.rank})`;
       return `${tag} ${flag(e.country)}**${e.pilot}** ${e.trackName} \`${fmt(e.time)}\`${extra} ${ts(e.seenAt)}`;
     });
-    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle('Latest results').setURL(`${SITE_URL}/activity.html`).setDescription(lines.join('\n') || 'Nothing new yet.')] });
+    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle('Latest results').setURL(`${SITE_URL}/#/history`).setDescription(lines.join('\n') || 'Nothing new yet.')] });
   },
   async records(i) {
-    const meta = await getJson('meta.json');
+    const meta = await getJson('meta');
     const lines = meta.tracks.map((t) => (t.record ? `**${t.name}** \`${fmt(t.record.time)}\` ${flag(t.record.country)}${t.record.pilot}` : `**${t.name}** no times yet`));
     return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle('Track records').setURL(SITE_URL).setDescription(lines.join('\n'))] });
   },
@@ -86,8 +90,8 @@ async function autocomplete(i) {
   const focused = i.options.getFocused(true);
   const q = String(focused.value).toLowerCase();
   let names = [];
-  if (focused.name === 'track') names = (await getJson('meta.json')).tracks.map((t) => ({ name: t.name, value: String(t.id) }));
-  if (focused.name === 'name') names = (await getJson('pilots.json')).map((p) => ({ name: p.name, value: p.name }));
+  if (focused.name === 'track') names = (await getJson('meta')).tracks.map((t) => ({ name: t.name, value: String(t.id) }));
+  if (focused.name === 'name') names = (await getJson('pilots')).map((p) => ({ name: p.name, value: p.name }));
   await i.respond(names.filter((n) => n.name.toLowerCase().includes(q)).slice(0, 25).map((n) => ({ ...n, name: n.name.slice(0, 100) })));
 }
 

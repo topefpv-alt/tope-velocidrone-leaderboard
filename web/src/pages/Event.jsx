@@ -1,0 +1,164 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { api } from '../api.js';
+import { useAuth } from '../auth.jsx';
+import { useAsync, dateTime, formatTime } from '../lib.js';
+import { buildEvent, FORMATS, settingsFor } from '../../../engine/index.js';
+import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamTag } from '../components/ui.jsx';
+import { BracketView } from '../components/Bracket.jsx';
+import { ResultModal } from '../components/ResultModal.jsx';
+
+export default function EventPage() {
+  const { id } = useParams();
+  const auth = useAuth();
+  const data = useAsync(async () => {
+    const [event, profiles, teams] = await Promise.all([api.event(id), api.profiles(), api.teams()]);
+    return { event, profileById: new Map(profiles.map((p) => [p.id, p])), teamById: new Map(teams.map((t) => [t.id, t])) };
+  }, [id]);
+  const [tab, setTab] = useState(null);
+  const [heat, setHeat] = useState(null);
+  const [error, setError] = useState(null);
+  if (data.loading && !data.data) return <Loading what="race" />;
+  if (data.error) return <ErrorBox error={data.error} />;
+  const { event, profileById, teamById } = data.data;
+  if (!event) return <div className="notice">Race not found.</div>;
+  let built;
+  try { built = buildEvent(event); } catch (err) { return <ErrorBox error={err} />; }
+  const fmt = FORMATS[event.format];
+  const s = settingsFor(event);
+  const tabs = [
+    event.format !== 'time_trial' && ['bracket', event.format === 'bump_up' ? 'Brackets' : 'Heats'],
+    ['standings', 'Standings'],
+    event.teamEvent && ['teams', 'Teams'],
+    ['pilots', `Pilots (${event.pilots.length})`],
+  ].filter(Boolean);
+  const active = tab || tabs[0][0];
+  const mine = auth.profile && event.pilots.find((p) => p.profileId === auth.profile.id);
+  const country = (pid) => profileById.get(event.pilots.find((p) => p.id === pid)?.profileId)?.country;
+  const name = (pid) => event.pilots.find((p) => p.id === pid)?.name ?? '?';
+
+  const join = async () => { setError(null); try { await api.join(event.id, auth.profile); data.reload(); } catch (e) { setError(e); } };
+  const leave = async () => { setError(null); try { await api.leave(event.id, auth.profile.id); data.reload(); } catch (e) { setError(e); } };
+
+  return (
+    <>
+      <div className="crumbs"><Link to="/events">Races</Link> / {fmt?.label}</div>
+      <div className="event-hero">
+        <div>
+          <div className="row" style={{ marginBottom: 12 }}><StatusBadge status={event.status} />{event.teamEvent && <span className="badge">Team race</span>}<span className="date muted">{dateTime(event.startsAt)}</span></div>
+          <h1>{event.name}</h1>
+          <p className="lead">{event.description || fmt?.blurb}</p>
+          <p className="dim small" style={{ marginTop: 8 }}>
+            {fmt?.label}{event.trackName ? ` · ${event.trackName}` : ''}
+            {event.format === 'bump_up' && ` · brackets of ${s.bracketSize}, top ${s.bumpCount} bump up, ${s.heatsPerBracket} heats each`}
+            {event.format === 'single_elim' && ` · heats of ${s.heatSize}, top ${s.advanceCount} advance`}
+            {event.format === 'points' && ` · ${s.rounds} rounds, heats of ${s.heatSize}`}
+          </p>
+        </div>
+        <div style={{ display: 'grid', gap: 12, justifyItems: 'end' }}>
+          {event.status === 'open' && <Countdown to={event.startsAt} />}
+          <div className="row">
+            {event.status === 'open' && auth.approved && (mine ? <button className="btn ghost" onClick={leave}>Leave race</button> : <button className="btn" onClick={join}>Sign up</button>)}
+            {auth.admin && <Link to={`/admin/events/${event.id}`} className="btn ghost">Manage</Link>}
+          </div>
+        </div>
+      </div>
+      <ErrorBox error={error} />
+      {built.nextHeat && event.status === 'live' && (
+        <div className="card glow" style={{ marginTop: 18 }}>
+          <div className="row">
+            <span className="badge live">Up next</span><b>{built.nextHeat.name}</b>
+            <span className="muted">{built.nextHeat.slots.map(name).join(' · ')}</span>
+            <span className="spacer" />
+            {auth.admin && <button className="btn small" onClick={() => setHeat(built.nextHeat)}>Enter result</button>}
+          </div>
+        </div>
+      )}
+
+      <div className="tabs" role="tablist">
+        {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={active === k} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
+
+      {active === 'bracket' && (
+        <>
+          {auth.admin && <p className="dim small">Admin: click a heat (or a bracket's H1/H2/H3) to enter its result.</p>}
+          <BracketView event={event} built={built} profileById={profileById} onHeatClick={auth.admin ? setHeat : undefined} />
+        </>
+      )}
+      {active === 'standings' && <Standings event={event} built={built} name={name} country={country} teamById={teamById} />}
+      {active === 'teams' && <TeamTable event={event} built={built} teamById={teamById} />}
+      {active === 'pilots' && (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Seed</th><th>Pilot</th><th>Team</th><th className="num">Seed time</th></tr></thead>
+            <tbody>
+              {[...event.pilots].sort((a, b) => (a.seedTime ?? 1e9) - (b.seedTime ?? 1e9)).map((p, i) => (
+                <tr key={p.id}><td className="pos">{i + 1}</td><td><span className="pilot-cell"><Flag code={profileById.get(p.profileId)?.country} />{p.name}{!p.profileId && <span className="dim small">guest</span>}</span></td><td><TeamTag team={teamById.get(p.team)} /></td><td className="num mono">{p.seedTime != null ? formatTime(p.seedTime) : '—'}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {heat && <ResultModal event={event} heat={heat} onClose={() => setHeat(null)} onSaved={() => { setHeat(null); data.reload(); }} />}
+    </>
+  );
+}
+
+function Standings({ event, built, name, country, teamById }) {
+  const rows = built.standings;
+  if (!rows.length) return <div className="notice">No standings yet.</div>;
+  const podium = built.complete ? rows.slice(0, 3) : [];
+  const teamOf = (pid) => teamById.get(event.pilots.find((p) => p.id === pid)?.team);
+  return (
+    <>
+      {podium.length === 3 && (
+        <div className="podium" style={{ margin: '10px auto 30px' }}>
+          {[1, 0, 2].map((i) => (
+            <div key={i} className={`step p${i + 1}`}>
+              <div className="medal">{i + 1}</div>
+              <div className="who"><Flag code={country(podium[i].pilotId)} /> {name(podium[i].pilotId)}</div>
+              <div className="dim small">{podium[i].points != null ? `${podium[i].points} pts` : podium[i].time ? formatTime(podium[i].time) : ''}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!built.complete && <p className="dim small">Provisional: the race isn't finished yet.</p>}
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Pilot</th><th className="hide-sm">Team</th>{event.format === 'bump_up' && <th>Bracket</th>}{event.format === 'single_elim' && <th>Out in</th>}<th className="num">{event.format === 'time_trial' ? 'Time' : 'Points'}</th></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.pilotId} className={i === 0 && built.complete ? 'podium-1' : ''}>
+                <td className={`pos pos-${i + 1}`}>{i + 1}</td>
+                <td><span className="pilot-cell"><Flag code={country(r.pilotId)} />{name(r.pilotId)}</span></td>
+                <td className="hide-sm"><TeamTag team={teamOf(r.pilotId)} /></td>
+                {event.format === 'bump_up' && <td className="mono">{r.bracket || '—'}</td>}
+                {event.format === 'single_elim' && <td className="muted">{r.round === 'Final' ? 'Final' : r.round}</td>}
+                <td className="num mono">{event.format === 'time_trial' ? formatTime(r.time) : r.points ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function TeamTable({ event, built, teamById }) {
+  if (!built.teams.length) return <div className="notice">No team points yet. Pilots need a team on their entry.</div>;
+  const max = Math.max(1, ...built.teams.map((t) => t.points));
+  return (
+    <div className="grid wide">
+      {built.teams.map((t, i) => {
+        const team = teamById.get(t.teamId);
+        return (
+          <div key={t.teamId} className={`card ${i === 0 ? 'glow' : ''}`} style={{ borderColor: team?.color }}>
+            <div className="row"><span className={`pos pos-${i + 1}`} style={{ fontSize: 28 }}>{i + 1}</span><h3 style={{ color: team?.color }}>{team?.name || 'Team'}</h3><span className="spacer" /><b className="mono" style={{ fontSize: 22 }}>{t.points}</b></div>
+            <div className="bar" style={{ marginTop: 12 }}><i style={{ width: `${(t.points / max) * 100}%`, background: team?.color }} /></div>
+            <div className="dim small" style={{ marginTop: 8 }}>{t.pilots} pilots · {event.pilots.filter((p) => p.team === t.teamId).map((p) => p.name).join(', ')}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

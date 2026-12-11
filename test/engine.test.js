@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildEvent, bumpUpLayout, snake, validateHeatResult, computeRatings, heatsFromEvents } from '../engine/index.js';
+
+const pilots = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Pilot ${i + 1}`, seedTime: 30 + i, team: i % 2 ? 'red' : 'blue' }));
+
+// Run an event to completion. Faster seed (lower number) wins every heat unless `upset` says otherwise.
+function runAll(event, order = (slots) => [...slots].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))) {
+  event.results = event.results || {};
+  for (let guard = 0; guard < 200; guard++) {
+    const built = buildEvent(event);
+    if (!built.nextHeat) return built;
+    const finish = order(built.nextHeat.slots, built.nextHeat);
+    event.results[built.nextHeat.id] = { entries: finish.map((pilotId, i) => ({ pilotId, position: i + 1 })) };
+  }
+  throw new Error('event never finished');
+}
+
+test('bump-up layout keeps seats for bumped pilots', () => {
+  assert.deepEqual(bumpUpLayout(16, 4, 2).map((b) => b.seeded), [2, 2, 2, 2, 2, 2, 4]);
+  assert.deepEqual(bumpUpLayout(4, 4, 2), [{ seeded: 4, bumped: 0 }]);
+  const odd = bumpUpLayout(15, 4, 2);
+  assert.equal(odd.reduce((n, b) => n + b.seeded, 0), 15);
+  assert.ok(odd.at(-1).seeded > 2 && odd.at(-1).seeded <= 4);
+});
+
+test('bump-up: bottom bracket races first, winners bump up to the A final', () => {
+  const ev = { id: 'e1', format: 'bump_up', pilots: pilots(16), settings: { bracketSize: 4, bumpCount: 2, heatsPerBracket: 3 } };
+  const first = buildEvent(ev);
+  assert.equal(first.nextHeat.bracket, 'G'); // lowest bracket of 7
+  assert.deepEqual(first.nextHeat.slots, ['p13', 'p14', 'p15', 'p16']);
+  // Upper brackets wait for bump-ups.
+  assert.ok(first.rounds.find((r) => r.bracket === 'A').heats[0].slots.includes(null));
+
+  // Slowest seed always wins: p16 should climb all the way to win the A bracket.
+  const reverse = (slots) => [...slots].sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)));
+  const done = runAll(ev, reverse);
+  assert.equal(done.complete, true);
+  assert.equal(done.heats.length, 7 * 3);
+  assert.equal(done.standings.length, 16);
+  assert.equal(new Set(done.standings.map((s) => s.pilotId)).size, 16);
+  assert.equal(done.standings[0].pilotId, 'p16');
+  assert.equal(done.standings[0].bracket, 'A');
+  assert.equal(done.standings.at(-1).bracket, 'G');
+});
+
+test('elimination: 16 pilots, heats of 4, top 2 advance', () => {
+  const ev = { id: 'e2', format: 'single_elim', pilots: pilots(16), settings: { heatSize: 4, advanceCount: 2 } };
+  const start = buildEvent(ev);
+  assert.deepEqual(start.rounds.map((r) => r.heats.length), [4, 2, 1]);
+  assert.deepEqual(snake(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], 4), [['a', 'h'], ['b', 'g'], ['c', 'f'], ['d', 'e']]);
+  const done = runAll(ev);
+  assert.equal(done.complete, true);
+  assert.deepEqual(done.standings.slice(0, 4).map((s) => s.pilotId), ['p1', 'p2', 'p3', 'p4']);
+  assert.equal(done.standings.length, 16);
+});
+
+test('points series and team totals', () => {
+  const ev = { id: 'e3', format: 'points', pilots: pilots(8), teams: [{ id: 'red', name: 'Red' }, { id: 'blue', name: 'Blue' }], settings: { heatSize: 4, rounds: 3 } };
+  const built = buildEvent(ev);
+  assert.equal(built.heats.length, 6);
+  // line-ups change between rounds
+  assert.notDeepEqual(built.rounds[0].heats[0].slots, built.rounds[1].heats[0].slots);
+  const done = runAll(ev);
+  assert.equal(done.standings[0].pilotId, 'p1');
+  assert.equal(done.teams.length, 2);
+  assert.ok(done.teams[0].points > 0);
+});
+
+test('time trial ranks by time', () => {
+  const ev = { id: 'e4', format: 'time_trial', pilots: [{ id: 'a', seedTime: 40 }, { id: 'b', seedTime: 35 }, { id: 'c' }] };
+  assert.deepEqual(buildEvent(ev).standings.map((s) => s.pilotId), ['b', 'a', 'c']);
+});
+
+test('heat result validation', () => {
+  const heat = { slots: ['a', 'b', 'c'] };
+  assert.deepEqual(validateHeatResult(heat, [{ pilotId: 'a', position: 1 }, { pilotId: 'b', position: 2 }, { pilotId: 'c', position: 3 }]), []);
+  assert.ok(validateHeatResult(heat, [{ pilotId: 'a', position: 1 }, { pilotId: 'b', position: 1 }, { pilotId: 'c', position: 3 }]).length);
+  assert.ok(validateHeatResult(heat, [{ pilotId: 'a', position: 1 }]).length);
+});
+
+test('ratings reward winners and stay zero-sum-ish', () => {
+  const heats = Array.from({ length: 10 }, (_, i) => ({ id: `h${i}`, entries: [{ pilotId: 'fast', position: 1 }, { pilotId: 'mid', position: 2 }, { pilotId: 'slow', position: 3 }] }));
+  const r = computeRatings(heats);
+  assert.ok(r.get('fast').rating > r.get('mid').rating && r.get('mid').rating > r.get('slow').rating);
+  const total = [...r.values()].reduce((n, x) => n + x.rating, 0);
+  assert.ok(Math.abs(total - 4500) <= 3);
+  assert.equal(r.get('fast').wins, 10);
+
+  const ev = { id: 'e5', startsAt: '2026-12-01', format: 'single_elim', pilots: pilots(8), settings: { heatSize: 4, advanceCount: 2 } };
+  runAll(ev);
+  assert.equal(heatsFromEvents([ev], buildEvent).length, 3);
+});

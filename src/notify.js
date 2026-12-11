@@ -1,6 +1,6 @@
 // Post queued results (new PBs, records, first times) to a Discord channel webhook.
-import path from 'node:path';
-import { DATA_DIR, countryFlag, formatDelta, formatTime, loadDotEnv, readJson, writeJson } from './util.js';
+import { countryFlag, formatDelta, formatTime, loadDotEnv } from './util.js';
+import { createStore } from './store.js';
 
 const MAX_PER_RUN = 25; // more than this in one run gets summarised
 const COLORS = { record: 0xf5b301, pb: 0x2ecc71, new: 0x3498db };
@@ -29,7 +29,7 @@ export function eventToEmbed(e, siteUrl) {
     fields: e.model ? [{ name: 'Quad', value: String(e.model), inline: true }] : [],
     footer: { text: e.scenery ? `${e.scenery} · ${e.trackName}` : e.trackName },
   };
-  if (siteUrl) embed.url = `${siteUrl.replace(/\/+$/, '')}/tracks/${e.trackId}.html`;
+  if (siteUrl) embed.url = `${siteUrl.replace(/\/+$/, '')}/#/tracks/${e.trackId}`;
   return embed;
 }
 
@@ -51,9 +51,8 @@ async function postWebhook(url, payload, fetchImpl) {
   throw new Error('Discord webhook: rate limited too many times');
 }
 
-export async function runNotify({ env = process.env, dataDir = DATA_DIR, fetchImpl = fetch, log = console.log } = {}) {
-  const queueFile = path.join(dataDir, 'notify-queue.json');
-  const queue = readJson(queueFile, []);
+export async function runNotify({ env = process.env, store = createStore(env), fetchImpl = fetch, log = console.log } = {}) {
+  const queue = (await store.get('notify-queue', [])) || [];
   if (!queue.length) { log('Nothing new to post.'); return 0; }
   const url = env.DISCORD_WEBHOOK_URL;
   if (!url) { log(`${queue.length} results queued; set DISCORD_WEBHOOK_URL to post them.`); return 0; }
@@ -71,7 +70,7 @@ export async function runNotify({ env = process.env, dataDir = DATA_DIR, fetchIm
   if (skipped > 0) {
     await postWebhook(url, { username, content: `…and ${skipped} more new results. ${siteUrl ? `See ${siteUrl}` : ''}`.trim(), allowed_mentions: { parse: [] } }, fetchImpl);
   }
-  writeJson(queueFile, []);
+  await store.setMany({ 'notify-queue': [] });
   log(`Posted ${toPost.length} results to Discord${skipped > 0 ? ` (${skipped} summarised)` : ''}.`);
   return toPost.length;
 }

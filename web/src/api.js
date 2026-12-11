@@ -1,0 +1,93 @@
+// Data layer. Two backends with the same interface:
+//  - Supabase (production): Discord login, approval gate and rules enforced by the database.
+//  - Demo (no Supabase configured): everything in localStorage with fake logins, so the
+//    whole site can be tried before any setup.
+import { createClient } from '@supabase/supabase-js';
+import { createDemoBackend } from './demo.js';
+
+const url = import.meta.env.VITE_SUPABASE_URL;
+const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+export const DEMO = !(url && anonKey);
+
+export const api = DEMO ? createDemoBackend() : createSupabaseBackend(createClient(url, anonKey));
+
+function createSupabaseBackend(sb) {
+  const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+  const listeners = new Set();
+  sb.auth.onAuthStateChange(() => listeners.forEach((fn) => fn()));
+
+  return {
+    demo: false,
+    async session() {
+      const { data } = await sb.auth.getSession();
+      const user = data.session?.user;
+      if (!user) return null;
+      const profile = must(await sb.from('profiles').select('*').eq('id', user.id).maybeSingle());
+      return { user, profile };
+    },
+    onAuthChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    async signIn() {
+      const redirectTo = window.location.origin + window.location.pathname;
+      must(await sb.auth.signInWithOAuth({ provider: 'discord', options: { redirectTo } }));
+    },
+    async signOut() { await sb.auth.signOut(); },
+
+    async siteData(key) {
+      const rows = must(await sb.from('site_data').select('value').eq('key', key));
+      return rows[0]?.value ?? null;
+    },
+
+    async profiles() { return must(await sb.from('profiles').select('*').order('created_at')); },
+    async updateProfile(id, patch) { return must(await sb.from('profiles').update(patch).eq('id', id).select().single()); },
+    async deleteProfile(id) { must(await sb.from('profiles').delete().eq('id', id)); },
+
+    async teams() { return must(await sb.from('teams').select('*').order('name')); },
+    async saveTeam(team) {
+      const { id, ...fields } = team;
+      return id ? must(await sb.from('teams').update(fields).eq('id', id).select().single()) : must(await sb.from('teams').insert(fields).select().single());
+    },
+    async deleteTeam(id) { must(await sb.from('teams').delete().eq('id', id)); },
+
+    async events() { return must(await sb.from('events').select('*, event_pilots(*)').order('starts_at')).map(fromRow); },
+    async event(id) { const r = must(await sb.from('events').select('*, event_pilots(*)').eq('id', id).maybeSingle()); return r && fromRow(r); },
+    async saveEvent(ev) {
+      const row = toRow(ev);
+      return ev.id ? must(await sb.from('events').update(row).eq('id', ev.id).select().single()) : must(await sb.from('events').insert(row).select().single());
+    },
+    async deleteEvent(id) { must(await sb.from('events').delete().eq('id', id)); },
+    async setHeatResult(eventId, heatId, result) {
+      const ev = must(await sb.from('events').select('results').eq('id', eventId).single());
+      const results = { ...(ev.results || {}) };
+      if (result) results[heatId] = result; else delete results[heatId];
+      must(await sb.from('events').update({ results }).eq('id', eventId));
+    },
+    async addEntry(eventId, entry) { return must(await sb.from('event_pilots').insert({ event_id: eventId, ...entryRow(entry) }).select().single()); },
+    async updateEntry(id, patch) { return must(await sb.from('event_pilots').update(entryRow(patch)).eq('id', id).select().single()); },
+    async removeEntry(id) { must(await sb.from('event_pilots').delete().eq('id', id)); },
+    async join(eventId, profile) { return must(await sb.from('event_pilots').insert({ event_id: eventId, profile_id: profile.id, name: profile.display_name, team_id: profile.team_id }).select().single()); },
+    async leave(eventId, profileId) { must(await sb.from('event_pilots').delete().eq('event_id', eventId).eq('profile_id', profileId)); },
+  };
+}
+
+function entryRow(e) {
+  const out = {};
+  if ('name' in e) out.name = e.name;
+  if ('profileId' in e) out.profile_id = e.profileId || null;
+  if ('teamId' in e) out.team_id = e.teamId || null;
+  if ('seedTime' in e) out.seed_time = e.seedTime ?? null;
+  return out;
+}
+
+// DB row <-> engine event
+export function fromRow(r) {
+  return {
+    id: r.id, name: r.name, description: r.description, format: r.format, status: r.status,
+    startsAt: r.starts_at, trackId: r.track_id, trackName: r.track_name, teamEvent: r.team_event,
+    settings: r.settings || {}, results: r.results || {},
+    pilots: (r.event_pilots || []).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+      .map((p) => ({ id: p.id, profileId: p.profile_id, name: p.name, team: p.team_id, seedTime: p.seed_time == null ? undefined : Number(p.seed_time) })),
+  };
+}
+function toRow(ev) {
+  return { name: ev.name, description: ev.description || '', format: ev.format, status: ev.status, starts_at: ev.startsAt, track_id: ev.trackId || null, track_name: ev.trackName || null, team_event: !!ev.teamEvent, settings: ev.settings || {} };
+}

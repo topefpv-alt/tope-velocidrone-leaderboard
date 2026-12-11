@@ -1,0 +1,233 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api } from '../api.js';
+import { useAuth } from '../auth.jsx';
+import { useAsync, formatTime } from '../lib.js';
+import { buildEvent, FORMATS, settingsFor } from '../../../engine/index.js';
+import { ErrorBox, Loading, StatusBadge } from '../components/ui.jsx';
+import { ResultModal } from '../components/ResultModal.jsx';
+
+const toLocal = (iso) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const SETTING_FIELDS = {
+  bump_up: [['bracketSize', 'Pilots per bracket', 2, 8], ['bumpCount', 'Bump up from each bracket', 1, 6], ['heatsPerBracket', 'Heats per bracket', 1, 6]],
+  single_elim: [['heatSize', 'Pilots per heat', 2, 8], ['advanceCount', 'Advance from each heat', 1, 6]],
+  points: [['heatSize', 'Pilots per heat', 2, 8], ['rounds', 'Rounds', 1, 12]],
+  time_trial: [],
+};
+
+export default function AdminEvent() {
+  const { id } = useParams();
+  const isNew = id === 'new';
+  const nav = useNavigate();
+  const auth = useAuth();
+  const data = useAsync(async () => {
+    const [event, profiles, teams, meta] = await Promise.all([isNew ? null : api.event(id), api.profiles(), api.teams(), api.siteData('meta')]);
+    return { event, profiles: profiles.filter((p) => p.status === 'approved'), teams, tracks: meta?.tracks || [] };
+  }, [id]);
+  const [form, setForm] = useState(null);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const [heat, setHeat] = useState(null);
+
+  useEffect(() => {
+    if (!data.data) return;
+    const e = data.data.event;
+    setForm(e ? { ...e, settings: settingsFor(e), startsLocal: toLocal(e.startsAt) } : {
+      name: '', description: '', format: 'bump_up', status: 'draft', teamEvent: false, trackId: data.data.tracks[0]?.id || '', trackName: data.data.tracks[0]?.name || '',
+      settings: { ...FORMATS.bump_up.defaults }, startsLocal: toLocal(new Date(Date.now() + 3 * 864e5).setMinutes(0, 0, 0)),
+    });
+  }, [data.data]);
+
+  if (data.loading && !data.data) return <Loading />;
+  if (data.error) return <ErrorBox error={data.error} />;
+  if (!form) return null;
+  const { event, profiles, teams, tracks } = data.data;
+  if (!isNew && !event) return <div className="notice">Race not found.</div>;
+
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const setSetting = (k, v) => setForm((f) => ({ ...f, settings: { ...f.settings, [k]: v } }));
+  const changeFormat = (fmt) => setForm((f) => ({ ...f, format: fmt, settings: { ...FORMATS[fmt].defaults } }));
+
+  const save = async (e) => {
+    e?.preventDefault(); setError(null);
+    if (!form.name.trim()) return setError('Give the race a name.');
+    const s = form.settings;
+    if (form.format === 'bump_up' && Number(s.bumpCount) >= Number(s.bracketSize)) return setError('Bump-up count must be smaller than the bracket size.');
+    if (form.format === 'single_elim' && Number(s.advanceCount) >= Number(s.heatSize)) return setError('Advance count must be smaller than the heat size.');
+    const track = tracks.find((t) => String(t.id) === String(form.trackId));
+    const numeric = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
+    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: new Date(form.startsLocal).toISOString(), trackId: form.trackId ? Number(form.trackId) : null, trackName: track?.name || null, teamEvent: form.teamEvent, settings: numeric };
+    try {
+      if (!isNew && event.format !== form.format && Object.keys(event.results || {}).length && !confirm('Changing the format makes existing heat results meaningless. Continue?')) return;
+      const savedEv = await api.saveEvent(payload);
+      if (isNew) return nav(`/admin/events/${savedEv.id}`, { replace: true });
+      setSaved(true); setTimeout(() => setSaved(false), 1800); data.reload();
+    } catch (err) { setError(err); }
+  };
+
+  const del = async () => {
+    if (!confirm(`Delete "${event.name}" and all its results? This can't be undone.`)) return;
+    try { await api.deleteEvent(event.id); nav('/admin'); } catch (err) { setError(err); }
+  };
+
+  let built = null, buildError = null;
+  if (event) { try { built = buildEvent(event); } catch (err) { buildError = err; } }
+
+  return (
+    <>
+      <div className="crumbs"><Link to="/admin">Admin</Link> / {isNew ? 'New race' : <Link to={`/events/${event.id}`}>{event.name}</Link>}</div>
+      <h1>{isNew ? 'New race' : 'Manage race'}</h1>
+      <form className="card" style={{ marginTop: 20 }} onSubmit={save}>
+        <div className="form-grid">
+          <label className="field">Name<input value={form.name} maxLength={80} onChange={(e) => set('name', e.target.value)} placeholder="Friday Bump-Up Cup" /></label>
+          <label className="field">Format
+            <select value={form.format} onChange={(e) => changeFormat(e.target.value)}>
+              {Object.entries(FORMATS).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
+            </select>
+          </label>
+          <label className="field">Starts<input type="datetime-local" value={form.startsLocal} onChange={(e) => set('startsLocal', e.target.value)} /></label>
+          <label className="field">Status
+            <select value={form.status} onChange={(e) => set('status', e.target.value)}>
+              <option value="draft">Draft (admins only)</option>
+              <option value="open">Open for sign-ups</option>
+              <option value="live">Live</option>
+              <option value="finished">Finished</option>
+            </select>
+          </label>
+          <label className="field">Track
+            <select value={form.trackId || ''} onChange={(e) => set('trackId', e.target.value)}>
+              <option value="">No track</option>
+              {tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+          {SETTING_FIELDS[form.format].map(([k, label, min, max]) => (
+            <label className="field" key={k}>{label}<input type="number" min={min} max={max} value={form.settings[k]} onChange={(e) => setSetting(k, e.target.value)} /></label>
+          ))}
+          {form.format !== 'time_trial' && (
+            <label className="field">Points per place<input value={(form.settings.pointsTable || []).join(', ')} onChange={(e) => setSetting('pointsTable', e.target.value.split(/[ ,]+/).filter(Boolean).map(Number).filter(Number.isFinite))} /><span className="hint">1st, 2nd, 3rd… e.g. 10, 7, 5, 3</span></label>
+          )}
+        </div>
+        <label className="field" style={{ marginTop: 14 }}>Description<textarea rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder={FORMATS[form.format].blurb} /></label>
+        <label className="row" style={{ marginTop: 14, cursor: 'pointer' }}><input type="checkbox" checked={form.teamEvent} onChange={(e) => set('teamEvent', e.target.checked)} /> Team race: every finish also scores for the pilot's team</label>
+        <p className="dim small" style={{ marginTop: 10 }}>{FORMATS[form.format].blurb}</p>
+        <ErrorBox error={error} />
+        <div className="row" style={{ marginTop: 16 }}>
+          <button className="btn">{isNew ? 'Create race' : 'Save changes'}</button>
+          {saved && <span className="muted">Saved</span>}
+          <span className="spacer" />
+          {!isNew && <button type="button" className="btn danger small" onClick={del}>Delete race</button>}
+        </div>
+      </form>
+
+      {!isNew && (
+        <>
+          <Entries event={event} profiles={profiles} teams={teams} tracks={tracks} reload={data.reload} />
+          {built && built.heats.length > 0 && (
+            <>
+              <h2>Heat results</h2>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Heat</th><th>Pilots</th><th>Status</th><th /></tr></thead>
+                  <tbody>
+                    {built.heats.map((h) => (
+                      <tr key={h.id} style={h.id === built.nextHeat?.id ? { background: 'rgba(255,46,136,.08)' } : undefined}>
+                        <td><b>{h.name}</b></td>
+                        <td className="muted small" style={{ whiteSpace: 'normal' }}>{h.slots.map((s) => event.pilots.find((p) => p.id === s)?.name ?? 'TBD').join(' · ')}</td>
+                        <td>{h.status === 'done' ? <span className="badge finished">Done</span> : h.status === 'ready' ? <span className="badge live">Ready</span> : <span className="badge">Waiting</span>}</td>
+                        <td className="num">{h.status !== 'waiting' && <button className="btn small ghost" onClick={() => setHeat(h)}>{h.status === 'done' ? 'Edit' : 'Enter result'}</button>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {built.complete && event.status !== 'finished' && <div className="card glow" style={{ marginTop: 14 }}><div className="row">Every heat has a result.<span className="spacer" /><button className="btn small" onClick={() => api.saveEvent({ ...event, status: 'finished' }).then(data.reload)}>Mark race finished</button></div></div>}
+            </>
+          )}
+          {buildError && <ErrorBox error={buildError} />}
+        </>
+      )}
+      {heat && <ResultModal event={event} heat={heat} onClose={() => setHeat(null)} onSaved={() => { setHeat(null); data.reload(); }} />}
+    </>
+  );
+}
+
+function Entries({ event, profiles, teams, tracks, reload }) {
+  const [pick, setPick] = useState('');
+  const [guest, setGuest] = useState('');
+  const [error, setError] = useState(null);
+  const [info, setInfo] = useState(null);
+  const entered = new Set(event.pilots.map((p) => p.profileId).filter(Boolean));
+  const available = profiles.filter((p) => !entered.has(p.id));
+  const locked = Object.keys(event.results || {}).length > 0;
+  const run = (p) => p.then(reload, setError);
+
+  const add = () => {
+    if (pick === '__all') return run(Promise.all(available.map((p) => api.addEntry(event.id, { profileId: p.id, name: p.display_name, teamId: p.team_id, team: p.team_id }))));
+    const p = profiles.find((x) => x.id === pick);
+    if (p) run(api.addEntry(event.id, { profileId: p.id, name: p.display_name, teamId: p.team_id, team: p.team_id })).then(() => setPick(''));
+  };
+  const addGuest = () => guest.trim() && run(api.addEntry(event.id, { name: guest.trim() })).then(() => setGuest(''));
+
+  // Seed times from the race's VelociDrone track: match by VelociDrone name, then display name.
+  const importSeeds = async () => {
+    setError(null); setInfo(null);
+    if (!event.trackId) return setError('Pick a track for this race first.');
+    const board = await api.siteData(`track:${event.trackId}`);
+    if (!board) return setError('No leaderboard data for that track yet.');
+    const byName = new Map(board.rows.map((r) => [r.pilot.toLowerCase(), r.time]));
+    let matched = 0;
+    for (const e of event.pilots) {
+      const prof = profiles.find((p) => p.id === e.profileId);
+      const t = byName.get((prof?.velocidrone_name || '').toLowerCase()) ?? byName.get(e.name.toLowerCase());
+      if (t != null) { matched++; await api.updateEntry(e.id, { seedTime: t }); }
+    }
+    setInfo(`Matched ${matched} of ${event.pilots.length} pilots to ${board.summary.name} lap times.`);
+    reload();
+  };
+
+  return (
+    <>
+      <h2>Pilots ({event.pilots.length})</h2>
+      {locked && <p className="dim small">Heats already have results. Changing pilots or seed times now can reshuffle the brackets.</p>}
+      <div className="card" style={{ marginBottom: 12 }}>
+        <div className="row">
+          <select style={{ maxWidth: 260 }} value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">Add a member…</option>
+            {available.length > 1 && <option value="__all">All {available.length} members</option>}
+            {available.map((p) => <option key={p.id} value={p.id}>{p.display_name}</option>)}
+          </select>
+          <button className="btn small" disabled={!pick} onClick={add}>Add</button>
+          <span className="spacer" />
+          <input style={{ maxWidth: 200 }} placeholder="Guest name" value={guest} maxLength={40} onChange={(e) => setGuest(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addGuest()} />
+          <button className="btn small ghost" disabled={!guest.trim()} onClick={addGuest}>Add guest</button>
+          <button className="btn small ghost" onClick={importSeeds} title="Use each pilot's lap time on the race track as their seed">Seed from leaderboard</button>
+        </div>
+        {info && <p className="muted small" style={{ marginBottom: 0 }}>{info}</p>}
+        <ErrorBox error={error} />
+      </div>
+      {event.pilots.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Pilot</th><th>Team</th><th>Seed time (s)</th><th /></tr></thead>
+            <tbody>
+              {[...event.pilots].sort((a, b) => (a.seedTime ?? 1e9) - (b.seedTime ?? 1e9)).map((p) => (
+                <tr key={p.id}>
+                  <td><b>{p.name}</b>{!p.profileId && <span className="dim small"> guest</span>}</td>
+                  <td style={{ width: 190 }}>
+                    <select value={p.team || ''} onChange={(e) => run(api.updateEntry(p.id, { teamId: e.target.value || null, team: e.target.value || null }))}>
+                      <option value="">—</option>
+                      {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                  </td>
+                  <td style={{ width: 150 }}><input type="number" step="0.001" min="0" defaultValue={p.seedTime ?? ''} placeholder={formatTime(null)} onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== (p.seedTime ?? null)) run(api.updateEntry(p.id, { seedTime: v })); }} /></td>
+                  <td className="num"><button className="icon-btn" title="Remove from race" onClick={() => run(api.removeEntry(p.id))}>✕</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="dim small">Fastest seed time = top seed. Pilots without a time are seeded last, in sign-up order.</p>
+    </>
+  );
+}

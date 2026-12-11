@@ -1,0 +1,76 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { flag, formatTime, relTime, STATUS_LABEL } from '../lib.js';
+
+export function Avatar({ profile, size = 28 }) {
+  const name = profile?.display_name || profile?.name || '?';
+  return (
+    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.42 }}>
+      {profile?.avatar_url ? <img src={profile.avatar_url} alt="" referrerPolicy="no-referrer" /> : name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+export const Flag = ({ code }) => (flag(code) ? <span title={code}>{flag(code)}</span> : null);
+export const Pos = ({ n }) => <span className={`pos pos-${n}`}>{n}</span>;
+export const Time = ({ s }) => <span className="time">{formatTime(s)}</span>;
+export const StatusBadge = ({ status }) => <span className={`badge ${status}`}>{STATUS_LABEL[status] || status}</span>;
+export const Rel = ({ iso }) => <time dateTime={iso} title={iso ? new Date(iso).toLocaleString() : ''}>{relTime(iso)}</time>;
+
+export function TeamTag({ team }) {
+  if (!team) return null;
+  return <span className="row" style={{ gap: 6, display: 'inline-flex' }}><span className="team-dot" style={{ background: team.color }} />{team.name}</span>;
+}
+
+export function Loading({ what = '' }) {
+  return <div className="notice">Loading{what ? ` ${what}` : ''}…</div>;
+}
+export function ErrorBox({ error }) {
+  return error ? <div className="error">{String(error.message || error)}</div> : null;
+}
+
+export function Search({ value, onChange, placeholder = 'Find a pilot' }) {
+  return <input className="search" type="search" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-label={placeholder} />;
+}
+
+export function Countdown({ to }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  let ms = Math.max(0, Date.parse(to) - now);
+  const parts = [['Days', 864e5], ['Hrs', 36e5], ['Min', 6e4], ['Sec', 1e3]].map(([l, u]) => { const v = Math.floor(ms / u); ms -= v * u; return [l, v]; });
+  return <div className="countdown">{parts.map(([l, v]) => <div key={l}><b>{String(v).padStart(2, '0')}</b><span>{l}</span></div>)}</div>;
+}
+
+export function EventBadge({ e }) {
+  return <Link to={`/events/${e.id}`} className="link">{e.name}</Link>;
+}
+
+/** Tiny inline line chart. */
+export function Sparkline({ values, width = 110, height = 28 }) {
+  if (!values || values.length < 2) return <svg className="spark" />;
+  const min = Math.min(...values), max = Math.max(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * (width - 4) + 2},${height - 3 - ((v - min) / span) * (height - 6)}`).join(' ');
+  const up = values.at(-1) >= values[0];
+  return (
+    <svg className="spark" viewBox={`0 0 ${width} ${height}`} width={width} height={height} aria-hidden="true">
+      <polyline points={pts} fill="none" stroke={up ? 'var(--lime)' : 'var(--pink)'} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function Modal({ title, onClose, children }) {
+  useEffect(() => {
+    const k = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  return (
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-label={title}>
+        <div className="row"><h3>{title}</h3><span className="spacer" /><button className="icon-btn" onClick={onClose} aria-label="Close">✕</button></div>
+        {children}
+      </div>
+    </div>
+  );
+}

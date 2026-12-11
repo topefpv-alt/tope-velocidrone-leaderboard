@@ -1,0 +1,37 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useSite } from '../lib.js';
+import { Flag, Loading, Search } from '../components/ui.jsx';
+
+export default function VdPilots() {
+  const pilots = useSite('pilots');
+  const [q, setQ] = useState('');
+  if (pilots.loading) return <Loading what="pilots" />;
+  const list = (pilots.data || []).filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
+  const top = pilots.data?.[0]?.score || 1;
+  return (
+    <>
+      <div className="kicker">All tracked tracks</div>
+      <h1>Pilot rankings</h1>
+      <p className="lead">Score adds up 1000 × record ÷ your time on every track, so flying more tracks and flying them faster both count.</p>
+      <div className="row" style={{ margin: '22px 0 12px' }}><Search value={q} onChange={setQ} /></div>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Pilot</th><th className="num">Score</th><th className="hide-sm" /><th className="num">Tracks</th><th className="num">Records</th></tr></thead>
+          <tbody>
+            {list.map((p) => (
+              <tr key={p.key} className={p.overallRank === 1 ? 'podium-1' : ''}>
+                <td className={`pos pos-${p.overallRank}`}>{p.overallRank}</td>
+                <td><span className="pilot-cell"><Flag code={p.country} /><Link to={`/pilots/${p.slug}`}>{p.name}</Link></span></td>
+                <td className="num mono">{p.score}</td>
+                <td className="hide-sm" style={{ width: '30%' }}><div className="bar"><i style={{ width: `${(p.score / top) * 100}%` }} /></div></td>
+                <td className="num">{p.tracks.length}</td>
+                <td className="num">{p.wins || ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
