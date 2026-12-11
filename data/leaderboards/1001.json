@@ -10,8 +10,8 @@
       "country": "SE",
       "setAt": "2026-12-11T06:24:21.966Z"
     },
-    "lastChange": "2026-12-11T19:00:00.000Z",
-    "updatedAt": "2026-12-11T19:00:00.000Z"
+    "lastChange": "2026-12-11T19:23:35.580Z",
+    "updatedAt": "2026-12-11T19:23:35.580Z"
   },
   "rows": [
     {
@@ -165,7 +165,7 @@
       "country": "NL",
       "simVersion": "1.16",
       "device": 0,
-      "setAt": "2026-12-11T19:00:00.000Z",
+      "setAt": "2026-12-11T19:00:35.484Z",
       "rank": 14
     },
     {
@@ -301,6 +301,17 @@
       "rank": 26
     },
     {
+      "pilot": "SparkQuads",
+      "userId": 11665,
+      "time": 55.906,
+      "model": "Mini Race 3\"",
+      "country": "CA",
+      "simVersion": "1.16",
+      "device": 0,
+      "setAt": "2026-12-11T19:19:52.370Z",
+      "rank": 27
+    },
+    {
       "pilot": "FluxQuads",
       "userId": 11480,
       "time": 56.148,
@@ -309,17 +320,6 @@
       "simVersion": "1.16",
       "device": 0,
       "setAt": "2026-12-05T03:41:36.580Z",
-      "rank": 27
-    },
-    {
-      "pilot": "SparkQuads",
-      "userId": 11665,
-      "time": 56.192,
-      "model": "Mini Race 3\"",
-      "country": "CA",
-      "simVersion": "1.16",
-      "device": 0,
-      "setAt": "2026-12-09T12:29:17.447Z",
       "rank": 28
     },
     {

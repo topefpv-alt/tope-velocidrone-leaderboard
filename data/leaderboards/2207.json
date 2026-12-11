@@ -10,8 +10,8 @@
       "country": "SE",
       "setAt": "2026-12-11T11:03:40.577Z"
     },
-    "lastChange": "2026-12-11T19:00:00.000Z",
-    "updatedAt": "2026-12-11T19:00:00.000Z"
+    "lastChange": "2026-12-11T19:23:35.580Z",
+    "updatedAt": "2026-12-11T19:23:35.580Z"
   },
   "rows": [
     {
@@ -50,12 +50,12 @@
     {
       "pilot": "ZephyrLines",
       "userId": 11369,
-      "time": 64.912,
+      "time": 64.835,
       "model": "Armattan Chameleon",
       "country": "CA",
       "simVersion": "1.16",
       "device": 0,
-      "setAt": "2026-12-10T03:52:39.975Z",
+      "setAt": "2026-12-11T19:18:01.982Z",
       "rank": 4
     },
     {
