@@ -1,0 +1,4 @@
+node_modules/
+dist/
+.env
+bot/node_modules/

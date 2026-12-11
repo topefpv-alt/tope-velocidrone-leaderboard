@@ -1,0 +1,62 @@
+{
+  "source": "mock",
+  "updatedAt": "2026-12-11T19:00:00.000Z",
+  "tracks": [
+    {
+      "id": 2207,
+      "name": "Track 2207",
+      "scenery": "Scene 29",
+      "entries": 36,
+      "record": {
+        "pilot": "YawRips50",
+        "time": 64.265,
+        "country": "SE",
+        "setAt": "2026-12-11T11:03:40.577Z"
+      },
+      "lastChange": "2026-12-11T19:00:00.000Z",
+      "updatedAt": "2026-12-11T19:00:00.000Z"
+    },
+    {
+      "id": 1387,
+      "name": "Track 1387",
+      "scenery": "Scene 12",
+      "entries": 25,
+      "record": {
+        "pilot": "MakoPro",
+        "time": 36.731,
+        "country": "BR",
+        "setAt": "2026-12-11T13:01:39.027Z"
+      },
+      "lastChange": "2026-12-11T19:00:00.000Z",
+      "updatedAt": "2026-12-11T19:00:00.000Z"
+    },
+    {
+      "id": 1001,
+      "name": "Mock Track A",
+      "scenery": "Mock Scenery",
+      "entries": 34,
+      "record": {
+        "pilot": "Drift77",
+        "time": 50.422,
+        "country": "SE",
+        "setAt": "2026-12-11T06:24:21.966Z"
+      },
+      "lastChange": "2026-12-11T19:00:00.000Z",
+      "updatedAt": "2026-12-11T19:00:00.000Z"
+    },
+    {
+      "id": 1002,
+      "name": "Mock Track B",
+      "scenery": "Mock Scenery",
+      "entries": 29,
+      "record": {
+        "pilot": "JettLines",
+        "time": 60.545,
+        "country": "GB",
+        "setAt": "2026-12-10T20:33:02.980Z"
+      },
+      "lastChange": "2026-12-11T19:00:00.000Z",
+      "updatedAt": "2026-12-11T19:00:00.000Z"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "velocidrone-leaderboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static VelociDrone leaderboard site with Discord notifications",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "update": "node src/update.js",
+    "notify": "node src/notify.js",
+    "build": "node src/build.js",
+    "all": "node src/update.js && node src/notify.js && node src/build.js",
+    "serve": "node src/serve.js",
+    "test": "node --test"
+  }
+}

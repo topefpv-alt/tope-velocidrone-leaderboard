@@ -1,0 +1,10 @@
+{
+  "name": "velocidrone-leaderboard-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Discord bot with slash commands that read the leaderboard site's JSON",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node index.js" },
+  "dependencies": { "discord.js": "^14.28.1" }
+}

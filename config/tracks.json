@@ -1,0 +1,15 @@
+{
+  "siteTitle": "VelociDrone Leaderboard",
+  "siteDescription": "Lap times, personal bests and race history from VelociDrone.",
+  "simVersion": "1.16",
+  "raceMode": 6,
+  "raceModeLabel": "3 Lap: Single Class",
+  "maxRows": 2000,
+  "historyLimit": 5000,
+  "tracks": [
+    { "id": 2207, "name": "Track 2207", "scenery": "Scene 29" },
+    { "id": 1387, "name": "Track 1387", "scenery": "Scene 12" },
+    { "id": 1001, "name": "Mock Track A", "scenery": "Mock Scenery" },
+    { "id": 1002, "name": "Mock Track B", "scenery": "Mock Scenery" }
+  ]
+}
