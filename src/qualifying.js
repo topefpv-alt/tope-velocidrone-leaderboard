@@ -1,0 +1,115 @@
+// Automatic qualifying: while a race's qualifying window is open, read the race
+// track's VelociDrone leaderboard and use each signed-up pilot's lap as their
+// seed time, but only laps set inside the window. After the window closes the
+// job reads once more (for laps set in the last minutes), marks qualifying as
+// done, and never reads that race again.
+//
+// The race's settings (edited by race managers) hold qualifying = { sync: true, opensAt, closesAt }.
+// The job keeps its own progress in events.qualifying_status = { lastSyncAt, matched, done, doneAt },
+// so it never overwrites a race manager's edits.
+
+const MAX_EXTRA_TRACKS = 5; // tracks outside config/tracks.json fetched per run
+
+/** waiting | open | closing (closed, final read still due) | done | off */
+export function qualifyingState(event, now) {
+  const q = event.settings?.qualifying;
+  if (!q?.sync || !q.opensAt || !q.closesAt) return 'off';
+  if (event.qualifyingStatus?.done) return 'done';
+  const t = Date.parse(now);
+  if (t < Date.parse(q.opensAt)) return 'waiting';
+  if (t <= Date.parse(q.closesAt)) return 'open';
+  return 'closing';
+}
+
+const norm = (s) => String(s ?? '').trim().toLowerCase();
+
+/**
+ * entries: [{ id, name, vdName }]; rows: leaderboard rows with pilot, time, setAt.
+ * Returns Map entryId -> { time, setAt, pilot } for laps set inside [opensAt, closesAt].
+ */
+export function pickTimes(entries, rows, { opensAt, closesAt }) {
+  const from = Date.parse(opensAt);
+  const to = Date.parse(closesAt);
+  const best = new Map();
+  for (const r of rows) {
+    const at = Date.parse(r.setAt);
+    if (!Number.isFinite(at) || at < from || at > to || !Number.isFinite(r.time)) continue;
+    const k = norm(r.pilot);
+    if (!best.has(k) || r.time < best.get(k).time) best.set(k, r);
+  }
+  const out = new Map();
+  for (const e of entries) {
+    const r = best.get(norm(e.vdName)) || best.get(norm(e.name));
+    if (r) out.set(e.id, { time: r.time, setAt: r.setAt, pilot: r.pilot });
+  }
+  return out;
+}
+
+/**
+ * db: { qualifyingEvents(), setSeed(entryId, time), saveStatus(eventId, status) }
+ * rowsByTrack: Map trackId -> rows already fetched by the update job this run.
+ */
+export async function runQualifying({ db, source, config, now, rowsByTrack = new Map(), log = console.log }) {
+  const events = await db.qualifyingEvents();
+  let extra = 0;
+  let updated = 0;
+  for (const ev of events) {
+    const state = qualifyingState(ev, now);
+    if (state !== 'open' && state !== 'closing') continue;
+    const trackId = Number(ev.trackId);
+    if (!Number.isInteger(trackId) || trackId <= 0) { log(`Qualifying "${ev.name}": the race has no VelociDrone track id.`); continue; }
+    let rows = rowsByTrack.get(trackId);
+    if (!rows) {
+      if (extra >= MAX_EXTRA_TRACKS) { log(`Qualifying "${ev.name}": too many extra tracks this run, next time.`); continue; }
+      extra++;
+      try {
+        rows = await source.getLeaderboard({ id: trackId, name: ev.trackName || `Track ${trackId}` }, config);
+        rowsByTrack.set(trackId, rows);
+      } catch (e) {
+        log(`Qualifying "${ev.name}": leaderboard failed (${e.message}), trying again next run.`);
+        continue;
+      }
+    }
+    const q = ev.settings.qualifying;
+    const times = pickTimes(ev.entries, rows, q);
+    let changed = 0;
+    for (const e of ev.entries) {
+      const t = times.get(e.id);
+      if (t && t.time !== e.seedTime) { await db.setSeed(e.id, t.time); changed++; }
+    }
+    updated += changed;
+    await db.saveStatus(ev.id, { lastSyncAt: now, matched: times.size, ...(state === 'closing' ? { done: true, doneAt: now } : {}) });
+    log(`Qualifying "${ev.name}": ${times.size} of ${ev.entries.length} pilots have a lap in the window, ${changed} updated${state === 'closing' ? '; window closed, sync finished' : ''}.`);
+  }
+  return { updated };
+}
+
+/** Race data in Supabase, through the REST API with the service key (GitHub Actions only). */
+export function supabaseRaceDb(url, key, fetchImpl = fetch) {
+  const base = `${url.replace(/\/+$/, '')}/rest/v1`;
+  const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+  async function call(path, init = {}, what = path) {
+    const res = await fetchImpl(`${base}/${path}`, { ...init, headers: { ...headers, ...(init.headers || {}) } });
+    if (!res.ok) throw new Error(`Supabase ${what}: HTTP ${res.status} ${await res.text().catch(() => '')}`);
+    return res.status === 204 ? null : res.json();
+  }
+  return {
+    async qualifyingEvents() {
+      const rows = await call(
+        'events?select=id,name,track_id,track_name,settings,qualifying_status,event_pilots(id,name,seed_time,profiles(velocidrone_name))'
+        + '&settings->qualifying->>sync=eq.true&status=neq.finished',
+        {}, 'read races',
+      );
+      return rows.map((r) => ({
+        id: r.id, name: r.name, trackId: r.track_id, trackName: r.track_name, settings: r.settings || {}, qualifyingStatus: r.qualifying_status || null,
+        entries: (r.event_pilots || []).map((p) => ({ id: p.id, name: p.name, vdName: p.profiles?.velocidrone_name || null, seedTime: p.seed_time == null ? null : Number(p.seed_time) })),
+      }));
+    },
+    async setSeed(entryId, time) {
+      await call(`event_pilots?id=eq.${encodeURIComponent(entryId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ seed_time: time }) }, 'write seed time');
+    },
+    async saveStatus(eventId, status) {
+      await call(`events?id=eq.${encodeURIComponent(eventId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ qualifying_status: status }) }, 'save qualifying status');
+    },
+  };
+}

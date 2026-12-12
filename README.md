@@ -4,6 +4,7 @@ A website for VelociDrone pilots with:
 
 - **Public leaderboards** (no login): lap records for each track, pilot rankings and a history of every new PB and record. They refresh every 10 minutes.
 - **League racing**: races in four formats, live brackets, standings, team scoring, a pilot rating and a schedule. Anyone can read all of it without logging in. Taking part (signing up, joining a team) needs a Discord login and admin approval. Only the Admin/Manage pages are locked to visitors.
+- **Automatic qualifying**: give a race a qualifying window and the update job reads the race track's VelociDrone leaderboard only while the window is open (plus one final read just after it closes, then never again). Only laps set inside the window count, matched to signed-up pilots by VelociDrone name, which must be unique per member. VelociDrone keeps one best lap per pilot, so a lap only appears if it beats that pilot's earlier best on the track: a fresh track is fairest.
 - **Times with gaps**: every slower time shows how far behind the leader it is, in small text underneath.
 - **Roles**, and a member can hold several at once (for example pilot + race manager + team manager):
   - **Pilot**: signs up for races.

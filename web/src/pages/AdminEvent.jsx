@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
-import { useAsync, formatTime } from '../lib.js';
+import { useAsync, formatTime, dateTime } from '../lib.js';
 import { buildEvent, FORMATS, settingsFor } from '../../../engine/index.js';
 import { ErrorBox, Loading, StatusBadge } from '../components/ui.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
@@ -32,7 +32,10 @@ export default function AdminEvent() {
   useEffect(() => {
     if (!data.data) return;
     const e = data.data.event;
-    setForm(e ? { ...e, settings: settingsFor(e), startsLocal: toLocal(e.startsAt) } : {
+    const q = e?.settings?.qualifying;
+    const qForm = { sync: !!q?.sync, opensLocal: q?.opensAt ? toLocal(q.opensAt) : '', closesLocal: q?.closesAt ? toLocal(q.closesAt) : '' };
+    setForm(e ? { ...e, settings: settingsFor(e), startsLocal: toLocal(e.startsAt), q: qForm } : {
+      q: qForm,
       name: '', description: '', format: 'bump_up', status: 'draft', teamEvent: false, trackId: data.data.tracks[0]?.id || '', trackName: data.data.tracks[0]?.name || '',
       settings: { ...FORMATS.bump_up.defaults }, startsLocal: toLocal(new Date(Date.now() + 3 * 864e5).setMinutes(0, 0, 0)),
     });
@@ -55,8 +58,22 @@ export default function AdminEvent() {
     if (form.format === 'bump_up' && Number(s.bumpCount) >= Number(s.bracketSize)) return setError('Bump-up count must be smaller than the bracket size.');
     if (form.format === 'single_elim' && Number(s.advanceCount) >= Number(s.heatSize)) return setError('Advance count must be smaller than the heat size.');
     const track = tracks.find((t) => String(t.id) === String(form.trackId));
-    const numeric = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
-    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: new Date(form.startsLocal).toISOString(), trackId: form.trackId ? Number(form.trackId) : null, trackName: track?.name || null, teamEvent: form.teamEvent, settings: numeric };
+    const numeric = Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'qualifying').map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
+    let qualifyingStatus;
+    if (form.q.sync) {
+      if (!form.trackId) return setError('Pick the track for qualifying.');
+      if (!form.q.opensLocal || !form.q.closesLocal) return setError('Set when qualifying opens and closes.');
+      const opensAt = new Date(form.q.opensLocal).toISOString();
+      const closesAt = new Date(form.q.closesLocal).toISOString();
+      if (closesAt <= opensAt) return setError('Qualifying has to close after it opens.');
+      numeric.qualifying = { sync: true, opensAt, closesAt };
+      const old = event?.settings?.qualifying;
+      // A new window (or a new track) starts the sync again.
+      if (!old?.sync || old.opensAt !== opensAt || old.closesAt !== closesAt || String(event?.trackId) !== String(form.trackId)) qualifyingStatus = null;
+    } else if (event?.settings?.qualifying) {
+      qualifyingStatus = null;
+    }
+    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: new Date(form.startsLocal).toISOString(), trackId: form.trackId ? Number(form.trackId) : null, trackName: track?.name || null, teamEvent: form.teamEvent, settings: numeric, ...(qualifyingStatus !== undefined ? { qualifyingStatus } : {}) };
     try {
       if (!isNew && event.format !== form.format && Object.keys(event.results || {}).length && !confirm('Changing the format makes existing heat results meaningless. Continue?')) return;
       const savedEv = await api.saveEvent(payload);
@@ -109,6 +126,22 @@ export default function AdminEvent() {
         </div>
         <label className="field" style={{ marginTop: 14 }}>Description<textarea rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder={FORMATS[form.format].blurb} /></label>
         <label className="row" style={{ marginTop: 14, cursor: 'pointer' }}><input type="checkbox" checked={form.teamEvent} onChange={(e) => set('teamEvent', e.target.checked)} /> Team race: every finish also scores for the pilot's team</label>
+        <div className="qual-box">
+          <label className="row" style={{ cursor: 'pointer' }}><input type="checkbox" checked={form.q.sync} onChange={(e) => set('q', { ...form.q, sync: e.target.checked })} /> <b>Automatic qualifying</b> from the VelociDrone leaderboard of the race track</label>
+          {form.q.sync && (
+            <>
+              <div className="form-grid" style={{ marginTop: 12 }}>
+                <label className="field">Qualifying opens<input type="datetime-local" value={form.q.opensLocal} onChange={(e) => set('q', { ...form.q, opensLocal: e.target.value })} /></label>
+                <label className="field">Qualifying closes<input type="datetime-local" value={form.q.closesLocal} onChange={(e) => set('q', { ...form.q, closesLocal: e.target.value })} /></label>
+              </div>
+              <p className="dim small" style={{ marginTop: 10 }}>
+                While qualifying is open the site reads the track's leaderboard about every 10 minutes and uses each signed-up pilot's lap as their {form.format === 'time_trial' ? 'time' : 'seed time'}, matched by VelociDrone name. Only laps set inside the window count. After it closes the site reads once more, then stops.
+                VelociDrone keeps one best lap per pilot, so a lap only shows up if it beats that pilot's earlier best on this track: a fresh track is fairest.
+              </p>
+              {!isNew && <QualifyingStatus event={event} />}
+            </>
+          )}
+        </div>
         <p className="dim small" style={{ marginTop: 10 }}>{FORMATS[form.format].blurb}</p>
         <ErrorBox error={error} />
         <div className="row" style={{ marginTop: 16 }}>
@@ -230,4 +263,12 @@ function Entries({ event, profiles, teams, tracks, reload }) {
       <p className="dim small">Fastest seed time = top seed. Pilots without a time are seeded last, in sign-up order.</p>
     </>
   );
+}
+
+function QualifyingStatus({ event }) {
+  const st = event.qualifyingStatus;
+  if (!event.settings?.qualifying?.sync) return null;
+  if (st?.done) return <p className="small" style={{ color: 'var(--cyan)' }}>Qualifying finished. Final read {dateTime(st.doneAt)}, {st.matched ?? 0} pilots had a lap in the window. Change the window to run it again.</p>;
+  if (st?.lastSyncAt) return <p className="small" style={{ color: 'var(--cyan)' }}>Last read {dateTime(st.lastSyncAt)}: {st.matched ?? 0} of {event.pilots.length} pilots have a lap in the window.</p>;
+  return <p className="small muted">Not read yet. The first read happens within about 10 minutes after qualifying opens.</p>;
 }

@@ -2,7 +2,7 @@
 // events at different stages, so every page can be tried before Supabase is set up.
 import { buildEvent } from '../../engine/index.js';
 
-const KEY = 'vd-demo-db-v3';
+const KEY = 'vd-demo-db-v4';
 const SESSION = 'vd-demo-session';
 const uid = () => crypto.randomUUID();
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -58,7 +58,9 @@ function seed() {
     mkEvent({ name: 'Friday Night Elimination', format: 'single_elim', status: 'live', startsAt: new Date(now - 2 * 3600e3).toISOString(), settings: { heatSize: 4, advanceCount: 2 }, description: 'Heats of four, top two go through. Live now.' }, 16, { play: 5 }),
     mkEvent({ name: 'Team Clash #3', format: 'points', status: 'open', teamEvent: true, startsAt: new Date(now + 3 * day).toISOString(), settings: { heatSize: 4, rounds: 3 }, description: 'Four teams, three rounds. Every finish scores for your team.', trackId: 1387, trackName: 'Track 1387' }, 12, { seeded: false }),
     mkEvent({ name: 'Bump-Up Open #2', format: 'bump_up', status: 'open', startsAt: new Date(now + 9 * day).toISOString(), settings: { bracketSize: 4, bumpCount: 2, heatsPerBracket: 3 }, description: 'Sign up now. Seeding from Track 2207 lap times.' }, 9, { seeded: false }),
-    mkEvent({ name: 'Time Trial: Mock Track A', format: 'time_trial', status: 'live', startsAt: new Date(now - 1 * day).toISOString(), trackId: 1001, trackName: 'Mock Track A', description: 'Best lap by Sunday night wins.' }, 14),
+    mkEvent({ name: 'Time Trial: Mock Track A', format: 'time_trial', status: 'live', startsAt: new Date(now - 1 * day).toISOString(), trackId: 1001, trackName: 'Mock Track A', description: 'Best lap by Sunday night wins.',
+      settings: { qualifying: { sync: true, opensAt: new Date(now - 1 * day).toISOString(), closesAt: new Date(now + 2 * day).toISOString() } },
+      qualifyingStatus: { lastSyncAt: new Date(now - 4 * 60e3).toISOString(), matched: 14 } }, 14),
   ];
   return { teams, invites, profiles: profiles.map(({ skill, ...p }) => p), events };
 }
@@ -126,7 +128,12 @@ export function createDemoBackend() {
 
     async profiles() { return wait(load().profiles); },
     async privateInfo() { return wait(load().profiles.map((p) => ({ id: p.id, discord_name: p.discord_name }))); },
-    async updateProfile(id, patch) { const p = find(load().profiles, id); Object.assign(p, patch); save(); notify(); return wait(p); },
+    async updateProfile(id, patch) {
+      const d = load();
+      const vd = patch.velocidrone_name?.toLowerCase();
+      if (vd && d.profiles.some((o) => o.id !== id && o.velocidrone_name?.toLowerCase() === vd)) throw new Error('duplicate key value violates unique constraint "profiles_velocidrone_name_unique"');
+      const p = find(d.profiles, id); Object.assign(p, patch); save(); notify(); return wait(p);
+    },
 
     async teams() { return wait([...load().teams].sort((a, b) => a.name.localeCompare(b.name))); },
     async saveTeam(team) {

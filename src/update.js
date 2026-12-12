@@ -5,8 +5,9 @@ import { createSource } from './sources/index.js';
 import { createStore } from './store.js';
 import { diffLeaderboards, rankRows } from './leaderboard.js';
 import { derivePilots } from './derive.js';
+import { runQualifying, supabaseRaceDb } from './qualifying.js';
 
-export async function runUpdate({ env = process.env, config = loadConfig(), store = createStore(env), log = console.log } = {}) {
+export async function runUpdate({ env = process.env, config = loadConfig(), store = createStore(env), raceDb = defaultRaceDb(env), log = console.log } = {}) {
   const source = createSource(env);
   const now = env.MOCK_NOW && source.name === 'mock' ? new Date(env.MOCK_NOW).toISOString() : new Date().toISOString();
   let meta = await store.get('meta');
@@ -27,6 +28,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   const seen = new Set(history.map((e) => e.id));
   const writes = {};
   const boards = [];
+  const rowsByTrack = new Map();
   let failures = 0;
   let newEvents = 0;
 
@@ -57,6 +59,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
       updatedAt: now,
     };
     writes[`track:${t.id}`] = { summary, rows };
+    rowsByTrack.set(Number(t.id), rows);
     boards.push({ track: summary, rows });
     log(`${track.name}: ${rows.length} pilots, ${prev ? events.length + ' new results' : 'baseline saved'}`);
   }
@@ -69,8 +72,18 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   writes.meta = { source: source.name, updatedAt: now, raceModeLabel: config.raceModeLabel, simVersion: config.simVersion, tracks: boards.map((b) => b.track) };
   await store.setMany(writes);
 
+  // Races with automatic qualifying: only while their window is open (plus one final read).
+  let qualifying = null;
+  if (raceDb) {
+    try { qualifying = await runQualifying({ db: raceDb, source, config, now, rowsByTrack, log }); } catch (e) { log(`! Qualifying sync: ${e.message}`); }
+  }
+
   if (failures && failures === config.tracks.length) throw new Error('Every track failed to update.');
-  return { newEvents, failures };
+  return { newEvents, failures, qualifying };
+}
+
+function defaultRaceDb(env) {
+  return env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY ? supabaseRaceDb(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY) : null;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -325,3 +325,6 @@ tr.top-1 .rating { color: var(--gold); text-shadow: 0 0 14px rgba(255, 197, 61, 
 .role-check input { margin: 0; }
 .gap { display: block; font: 500 11px var(--mono); color: var(--dim); margin-top: 1px; }
 .time-cell { line-height: 1.15; }
+.qual-box { margin-top: 16px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(0, 229, 255, .25); background: rgba(0, 229, 255, .05); }
+.qual-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); max-width: 760px; color: var(--muted); }
+.qual-banner.live { border-color: rgba(0, 229, 255, .45); background: rgba(0, 229, 255, .07); box-shadow: 0 0 24px rgba(0, 229, 255, .12); color: var(--text); }

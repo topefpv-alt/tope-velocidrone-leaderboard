@@ -89,11 +89,11 @@ export function fromRow(r) {
   return {
     id: r.id, name: r.name, description: r.description, format: r.format, status: r.status,
     startsAt: r.starts_at, trackId: r.track_id, trackName: r.track_name, teamEvent: r.team_event,
-    settings: r.settings || {}, results: r.results || {},
+    settings: r.settings || {}, results: r.results || {}, qualifyingStatus: r.qualifying_status || null,
     pilots: (r.event_pilots || []).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
       .map((p) => ({ id: p.id, profileId: p.profile_id, name: p.name, team: p.team_id, seedTime: p.seed_time == null ? undefined : Number(p.seed_time) })),
   };
 }
 function toRow(ev) {
-  return { name: ev.name, description: ev.description || '', format: ev.format, status: ev.status, starts_at: ev.startsAt, track_id: ev.trackId || null, track_name: ev.trackName || null, team_event: !!ev.teamEvent, settings: ev.settings || {} };
+  return { name: ev.name, description: ev.description || '', format: ev.format, status: ev.status, starts_at: ev.startsAt, track_id: ev.trackId || null, track_name: ev.trackName || null, team_event: !!ev.teamEvent, settings: ev.settings || {}, ...('qualifyingStatus' in ev ? { qualifying_status: ev.qualifyingStatus } : {}) };
 }

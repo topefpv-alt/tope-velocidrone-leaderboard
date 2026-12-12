@@ -72,6 +72,11 @@ create table if not exists public.events (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Automatic qualifying: progress written by the update job (service key); a race manager clears it to reopen.
+alter table public.events add column if not exists qualifying_status jsonb;
+
+-- One member per VelociDrone name, so nobody can claim another pilot's lap times.
+create unique index if not exists profiles_velocidrone_name_unique on public.profiles (lower(velocidrone_name)) where velocidrone_name is not null;
 
 -- Pilots entered in a race: members, or guests typed in by a race manager.
 create table if not exists public.event_pilots (

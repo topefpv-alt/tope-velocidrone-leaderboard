@@ -27,7 +27,7 @@ export default function Profile() {
     try {
       await api.updateProfile(auth.profile.id, { display_name: form.display_name.trim() || 'Pilot', velocidrone_name: form.velocidrone_name.trim() || null, country: form.country.trim().toUpperCase() || null });
       await auth.refresh(); setMsg('Saved'); setTimeout(() => setMsg(null), 2000);
-    } catch (err) { setError(err); }
+    } catch (err) { setError(/velocidrone_name/.test(err?.message || '') ? 'Another member already uses that VelociDrone name. If it is yours, ask an admin.' : err); }
   };
   return (
     <>
