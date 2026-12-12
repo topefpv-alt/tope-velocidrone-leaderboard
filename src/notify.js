@@ -2,23 +2,26 @@
 import { countryFlag, formatDelta, formatTime, loadDotEnv } from './util.js';
 import { createStore } from './store.js';
 
+/** Pilot names come from VelociDrone: show them literally, never as Discord formatting or mentions. */
+export const md = (s) => String(s ?? '').replace(/[\\*_~`|>#\[\]()@<:-]/g, '\\$&');
+
 const MAX_PER_RUN = 25; // more than this in one run gets summarised
 const COLORS = { record: 0xf5b301, pb: 0x2ecc71, new: 0x3498db };
 
 export function eventToEmbed(e, siteUrl) {
   const flag = countryFlag(e.country);
-  const pilot = `${flag ? flag + ' ' : ''}**${e.pilot}**`;
+  const pilot = `${flag ? flag + ' ' : ''}**${md(e.pilot)}**`;
   let title, description;
   if (e.record) {
-    title = `🏆 New track record on ${e.trackName}`;
+    title = `🏆 New track record on ${md(e.trackName)}`;
     description = e.prevRecord
-      ? `${pilot} took the record with **${formatTime(e.time)}**, ${formatDelta(e.time - e.prevRecord.time)}s on ${e.prevRecord.pilot}'s ${formatTime(e.prevRecord.time)}.`
+      ? `${pilot} took the record with **${formatTime(e.time)}**, ${formatDelta(e.time - e.prevRecord.time)}s on ${md(e.prevRecord.pilot)}'s ${formatTime(e.prevRecord.time)}.`
       : `${pilot} set the record with **${formatTime(e.time)}**.`;
   } else if (e.type === 'pb') {
-    title = `⚡ New PB on ${e.trackName}`;
+    title = `⚡ New PB on ${md(e.trackName)}`;
     description = `${pilot} ran **${formatTime(e.time)}** (${formatDelta(e.time - e.prevTime)}s), ${e.prevRank === e.rank ? `holding #${e.rank}` : `climbing from #${e.prevRank} to #${e.rank}`}.`;
   } else {
-    title = `🛫 First time on ${e.trackName}`;
+    title = `🛫 First time on ${md(e.trackName)}`;
     description = `${pilot} posted **${formatTime(e.time)}**, good for #${e.rank}.`;
   }
   const embed = {
@@ -26,7 +29,7 @@ export function eventToEmbed(e, siteUrl) {
     description,
     color: e.record ? COLORS.record : COLORS[e.type],
     timestamp: e.at,
-    fields: e.model ? [{ name: 'Quad', value: String(e.model), inline: true }] : [],
+    fields: e.model ? [{ name: 'Quad', value: md(e.model), inline: true }] : [],
     footer: { text: e.scenery ? `${e.scenery} · ${e.trackName}` : e.trackName },
   };
   if (siteUrl) embed.url = `${siteUrl.replace(/\/+$/, '')}/#/tracks/${e.trackId}`;

@@ -31,7 +31,6 @@ function Members() {
   const [error, setError] = useState(null);
   if (list.loading && !list.data) return <Loading />;
   const act = (id, patch) => api.updateProfile(id, patch).then(list.reload, setError);
-  const remove = (p) => { if (confirm(`Delete ${p.display_name}'s profile? They can log in again and will be pending.`)) api.deleteProfile(p.id).then(list.reload, setError); };
   const order = { pending: 0, approved: 1, blocked: 2 };
   const people = [...(list.data || [])].sort((a, b) => order[a.status] - order[b.status] || String(b.created_at).localeCompare(String(a.created_at)));
   return (
@@ -55,7 +54,6 @@ function Members() {
                       {p.status === 'approved' && (p.role === 'admin'
                         ? <button className="btn small ghost" onClick={() => act(p.id, { role: 'pilot' })}>Remove admin</button>
                         : <button className="btn small ghost" onClick={() => confirm(`Make ${p.display_name} an admin? They will be able to do everything you can.`) && act(p.id, { role: 'admin' })}>Make admin</button>)}
-                      <button className="icon-btn" title="Delete profile" onClick={() => remove(p)}>🗑</button>
                     </span>
                   )}
                 </td>

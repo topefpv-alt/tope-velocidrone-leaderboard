@@ -36,7 +36,7 @@ You need: this repo, a free [Supabase](https://supabase.com) account, and a Disc
 ### 2. Discord login
 1. At [discord.com/developers/applications](https://discord.com/developers/applications) create an application (for example "VelociDrone League").
 2. **OAuth2**: copy the **Client ID** and **Client Secret**. Under **Redirects** add `https://<your-project>.supabase.co/auth/v1/callback`.
-3. In Supabase, **Authentication → Sign In / Providers → Discord**: turn it on and paste the Client ID and Secret.
+3. In Supabase, **Authentication → Sign In / Providers → Discord**: turn it on and paste the Client ID and Secret. On the same page, turn **Email** off (the database blocks non-Discord accounts anyway, but there's no reason to leave it on).
 4. In Supabase, **Authentication → URL Configuration**: set **Site URL** to `https://topefpv-alt.github.io/tope-velocidrone-leaderboard/` and add the same URL under **Redirect URLs**.
 
 ### 3. GitHub settings
@@ -53,6 +53,24 @@ Then run **Actions → Deploy site → Run workflow** and **Actions → Update l
 
 ### 4. Become admin
 Open the site and log in with Discord **first**. The first account ever created becomes admin automatically. Everyone after that waits as "pending" until you approve them under **Admin → Members**. You can make other members admins there too.
+
+## Security
+
+What protects the site:
+
+- **The database enforces every rule**, not the website. Supabase row level security: anyone can read the leaderboards; only approved members can read races, teams and profiles; only admins can create or change races, results, teams, approvals and roles. A member can only edit their own name, VelociDrone name, country and team, and sign themselves up (under their own name) for open races. Only the GitHub Actions job, with the service key, can write leaderboard data.
+- **Approval**: only Discord accounts count. Accounts made any other way start blocked and can never become admin. Nobody can approve themselves or change their own role, and an admin can't remove their own admin access by accident.
+- **No secrets in the website or the repo.** The Supabase anon key in the site is meant to be public; it can only do what the rules above allow. The service key, Discord webhook and VelociDrone token live in GitHub Actions secrets.
+- **No script injection**: React escapes all text, and the site has a Content Security Policy that only allows its own scripts. Avatars can only load from Discord's CDN.
+- **Discord**: names are shown literally, so nobody can sneak `@everyone` pings or formatting into posts.
+
+What you should do:
+
+- Turn on **two-factor authentication** for GitHub, Discord and Supabase. Your accounts are the real keys to the site.
+- Log in to the site **right after** setting up Supabase, so the first (admin) account is yours.
+- Protect `main`: **Settings → Branches → Add rule** for `main`, with *Require a pull request before merging*. Nothing automated pushes to `main`, so this doesn't break anything.
+- Only make people admin if you'd trust them with everything; admins can approve, block and promote members.
+- If a key ever leaks: regenerate it in Supabase (**Project Settings → API**) or Discord, then update the GitHub secret.
 
 ## Real VelociDrone data
 

@@ -30,6 +30,8 @@ const delta = (s) => (s >= 0 ? '+' : '−') + Math.abs(s).toFixed(3);
 const flag = (c) => (c && /^[A-Za-z]{2}$/.test(c) ? String.fromCodePoint(...c.toUpperCase().split('').map((x) => 0x1f1e6 + x.charCodeAt(0) - 65)) + ' ' : '');
 const ts = (iso) => (iso ? `<t:${Math.floor(Date.parse(iso) / 1000)}:R>` : '');
 const GOLD = 0xf5b301;
+// Names come from VelociDrone and members: show them literally, never as Discord formatting or mentions.
+const md = (s) => String(s ?? '').replace(/[\\*_~`|>#\[\]()@<:-]/g, '\\$&');
 
 function findTrack(meta, q) {
   const s = String(q).toLowerCase();
@@ -54,7 +56,7 @@ const handlers = {
     if (!track) return i.editReply('No track by that name. Start typing and pick one from the list.');
     const { rows } = await getJson(`track:${track.id}`);
     const n = i.options.getInteger('count') ?? 10;
-    const lines = rows.slice(0, n).map((r) => `\`${String(r.rank).padStart(2)}\` ${flag(r.country)}**${r.pilot}** \`${fmt(r.time)}\`${r.rank > 1 ? ` ${delta(r.time - rows[0].time)}` : ''}`);
+    const lines = rows.slice(0, n).map((r) => `\`${String(r.rank).padStart(2)}\` ${flag(r.country)}**${md(r.pilot)}** \`${fmt(r.time)}\`${r.rank > 1 ? ` ${delta(r.time - rows[0].time)}` : ''}`);
     return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle(track.name).setURL(`${SITE_URL}/#/tracks/${track.id}`)
       .setDescription(lines.join('\n') || 'No times yet.').setFooter({ text: `${rows.length} pilots${track.scenery ? ' · ' + track.scenery : ''}` })] });
   },
@@ -75,13 +77,13 @@ const handlers = {
     const lines = history.slice(0, 10).map((e) => {
       const tag = e.record ? '🏆' : e.type === 'pb' ? '⚡' : '🛫';
       const extra = e.type === 'pb' ? ` (${delta(e.time - e.prevTime)}, #${e.rank})` : ` (#${e.rank})`;
-      return `${tag} ${flag(e.country)}**${e.pilot}** ${e.trackName} \`${fmt(e.time)}\`${extra} ${ts(e.seenAt)}`;
+      return `${tag} ${flag(e.country)}**${md(e.pilot)}** ${e.trackName} \`${fmt(e.time)}\`${extra} ${ts(e.seenAt)}`;
     });
     return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle('Latest results').setURL(`${SITE_URL}/#/history`).setDescription(lines.join('\n') || 'Nothing new yet.')] });
   },
   async records(i) {
     const meta = await getJson('meta');
-    const lines = meta.tracks.map((t) => (t.record ? `**${t.name}** \`${fmt(t.record.time)}\` ${flag(t.record.country)}${t.record.pilot}` : `**${t.name}** no times yet`));
+    const lines = meta.tracks.map((t) => (t.record ? `**${md(t.name)}** \`${fmt(t.record.time)}\` ${flag(t.record.country)}${md(t.record.pilot)}` : `**${md(t.name)}** no times yet`));
     return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle('Track records').setURL(SITE_URL).setDescription(lines.join('\n'))] });
   },
 };
@@ -100,7 +102,8 @@ const rest = new REST().setToken(DISCORD_BOT_TOKEN);
 await rest.put(DISCORD_GUILD_ID ? Routes.applicationGuildCommands(DISCORD_CLIENT_ID, DISCORD_GUILD_ID) : Routes.applicationCommands(DISCORD_CLIENT_ID), { body: commands });
 console.log(`Registered ${commands.length} slash commands${DISCORD_GUILD_ID ? ' in one server' : ' globally'}.`);
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+// allowedMentions: never ping anyone, whatever a name contains.
+const client = new Client({ intents: [GatewayIntentBits.Guilds], allowedMentions: { parse: [] } });
 client.on(Events.InteractionCreate, async (i) => {
   try {
     if (i.isAutocomplete()) return await autocomplete(i);

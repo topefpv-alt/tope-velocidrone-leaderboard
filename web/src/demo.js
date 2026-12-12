@@ -121,7 +121,6 @@ export function createDemoBackend() {
 
     async profiles() { return wait(load().profiles); },
     async updateProfile(id, patch) { const p = find(load().profiles, id); Object.assign(p, patch); save(); notify(); return wait(p); },
-    async deleteProfile(id) { db.profiles = load().profiles.filter((p) => p.id !== id); save(); },
 
     async teams() { return wait([...load().teams].sort((a, b) => a.name.localeCompare(b.name))); },
     async saveTeam(team) {
