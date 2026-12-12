@@ -24,7 +24,7 @@ function createSupabaseBackend(sb) {
       if (!user) return null;
       const profile = must(await sb.from('profiles').select('*').eq('id', user.id).maybeSingle());
       // No profile row (should not happen): treat as a pending account with no access.
-      return { user, profile: profile || { id: user.id, display_name: 'Pilot', status: 'pending', role: 'pilot' } };
+      return { user, profile: profile || { id: user.id, display_name: 'Pilot', status: 'pending', roles: ['pilot'] } };
     },
     onAuthChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     async signIn() {
@@ -39,6 +39,7 @@ function createSupabaseBackend(sb) {
     },
 
     async profiles() { return must(await sb.from('profiles').select('*').order('created_at')); },
+    async privateInfo() { return must(await sb.from('member_private').select('*')); },
     async updateProfile(id, patch) { return must(await sb.from('profiles').update(patch).eq('id', id).select().single()); },
 
     async teams() { return must(await sb.from('teams').select('*').order('name')); },

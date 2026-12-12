@@ -1,8 +1,8 @@
 import { Link, useParams } from 'react-router-dom';
 import { useSite } from '../lib.js';
-import { Flag, Loading, Rel, Time } from '../components/ui.jsx';
+import { Flag, Loading, Rel, TimeGap } from '../components/ui.jsx';
 import { Feed } from '../components/Feed.jsx';
-import { formatDelta, pilotKey, slugMap } from '../leaderboard-utils.js';
+import { pilotKey, slugMap } from '../leaderboard-utils.js';
 
 export default function VdPilot() {
   const { slug } = useParams();
@@ -27,14 +27,13 @@ export default function VdPilot() {
           <h2>Tracks</h2>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Track</th><th>Rank</th><th className="num">Time</th><th className="num">Gap</th><th className="hide-sm">Set</th></tr></thead>
+              <thead><tr><th>Track</th><th>Rank</th><th className="num">Time</th><th className="hide-sm">Set</th></tr></thead>
               <tbody>
                 {[...p.tracks].sort((a, b) => a.rank - b.rank).map((t) => (
                   <tr key={t.trackId}>
                     <td><Link to={`/tracks/${t.trackId}`} className="link">{t.trackName}</Link></td>
                     <td><span className={`pos pos-${t.rank}`}>{t.rank}</span><span className="dim"> / {t.entries}</span></td>
-                    <td className="num"><Time s={t.time} /></td>
-                    <td className="num mono muted">{t.rank === 1 ? '' : formatDelta(t.gap)}</td>
+                    <td className="num"><TimeGap s={t.time} gap={t.rank === 1 ? 0 : t.gap} /></td>
                     <td className="hide-sm dim"><Rel iso={t.setAt} /></td>
                   </tr>
                 ))}

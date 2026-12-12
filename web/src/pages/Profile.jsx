@@ -7,6 +7,7 @@ import { Pending } from '../components/Gate.jsx';
 import { Navigate } from 'react-router-dom';
 import { useLeague } from '../league.js';
 import { PilotCard } from './Pilot.jsx';
+import { RoleBadges, hasRole } from '../roles.jsx';
 
 export default function Profile() {
   const auth = useAuth();
@@ -37,9 +38,8 @@ export default function Profile() {
           <div className="kicker" style={{ marginBottom: 6 }}>Pilot profile</div>
           <h1 style={{ fontSize: 36 }}>{auth.profile.display_name}</h1>
           <div className="row" style={{ marginTop: 6 }}>
-            {auth.profile.role === 'admin' && <span className="badge admin">Admin</span>}
+            <RoleBadges profile={auth.profile} />
             <span className={`badge ${auth.profile.status}`}>{auth.profile.status}</span>
-            {auth.profile.discord_name && <span className="muted small">Discord: {auth.profile.discord_name}</span>}
           </div>
         </div>
         <span className="spacer" />
@@ -74,7 +74,7 @@ function TeamBox({ auth, teams, invites, onChange, setError }) {
           <button className="btn small ghost" onClick={() => api.respondInvite(i.id, false).then(onChange, setError)}>Decline</button>
         </div>
       ))}
-      {team && auth.profile.role !== 'manager' && (
+      {team && !hasRole(auth.profile, 'team_manager') && (
         <div className="row small muted">You fly for <b style={{ color: team.color }}>{team.name}</b>.<button className="btn small ghost" onClick={() => confirm(`Leave ${team.name}?`) && api.updateProfile(auth.profile.id, { team_id: null }).then(onChange, setError)}>Leave team</button></div>
       )}
     </div>

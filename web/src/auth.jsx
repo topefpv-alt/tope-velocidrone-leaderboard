@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from './api.js';
+import { hasRole } from './roles.jsx';
 
 const AuthContext = createContext(null);
 
@@ -16,8 +17,10 @@ export function AuthProvider({ children }) {
     profile,
     signedIn: !!state.session,
     approved: profile?.status === 'approved',
-    admin: profile?.status === 'approved' && profile?.role === 'admin',
-    manager: profile?.status === 'approved' && profile?.role === 'manager' && !!profile?.team_id,
+    admin: profile?.status === 'approved' && hasRole(profile, 'admin'),
+    raceManager: profile?.status === 'approved' && (hasRole(profile, 'race_manager') || hasRole(profile, 'admin')),
+    manager: profile?.status === 'approved' && hasRole(profile, 'team_manager') && !!profile?.team_id,
+    pilot: profile?.status === 'approved' && hasRole(profile, 'pilot'),
     refresh,
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

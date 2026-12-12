@@ -6,6 +6,7 @@ import { useAsync } from '../lib.js';
 import { useLeague } from '../league.js';
 import { Avatar, ErrorBox, Flag, Loading } from '../components/ui.jsx';
 import { BadgeWall } from '../components/Badges.jsx';
+import { hasRole } from '../roles.jsx';
 
 export default function Teams() {
   const league = useLeague();
@@ -25,7 +26,7 @@ export default function Teams() {
       <h2>All teams</h2>
       {teams.length ? (
         <div className="grid wide">
-          {teams.map((t) => <TeamCard key={t.id} team={t} L={L} canManage={auth.admin || (auth.manager && auth.profile.team_id === t.id)} reload={league.reload} me={auth.profile} />)}
+          {teams.map((t) => <TeamCard key={t.id} team={t} L={L} canManage={auth.admin || (auth.manager && auth.profile?.team_id === t.id)} reload={league.reload} me={auth.profile} />)}
         </div>
       ) : <div className="notice">No teams yet. An admin can create them.</div>}
     </>
@@ -37,7 +38,7 @@ function TeamCard({ team, L, canManage, reload, me }) {
   const members = L.profiles.filter((p) => p.team_id === team.id && p.status === 'approved')
     .map((p) => ({ p, r: L.ratingByKey.get(`p:${p.id}`)?.rating ?? null }))
     .sort((a, b) => (b.r ?? 1500) - (a.r ?? 1500));
-  const managers = members.filter((m) => m.p.role === 'manager');
+  const managers = members.filter((m) => hasRole(m.p, 'team_manager'));
   return (
     <div id={team.id} className={`card ${stat?.rank === 1 ? 'glow' : ''}`} style={{ borderTop: `3px solid ${team.color}`, scrollMarginTop: 90 }}>
       <div className="row">
@@ -53,9 +54,9 @@ function TeamCard({ team, L, canManage, reload, me }) {
           <div key={p.id} className="pilot-cell">
             <span className={`pos pos-${i + 1}`} style={{ width: 22, fontSize: 13 }}>{i < 3 ? i + 1 : ''}</span>
             <Avatar profile={p} size={24} /><Flag code={p.country} /><Link to={`/pilot/${p.id}`}>{p.display_name}</Link>
-            {p.role === 'manager' && <span className="badge admin">Manager</span>}
+            {hasRole(p, 'team_manager') && <span className="badge admin">Manager</span>}
             <span className="spacer" /><span className="mono dim">{r ?? '—'}</span>
-            {canManage && p.role === 'pilot' && p.id !== me.id && <button className="icon-btn" title="Remove from team" onClick={() => confirm(`Remove ${p.display_name} from ${team.name}?`) && api.removeFromTeam(p.id).then(reload, (e) => alert(e.message))}>✕</button>}
+            {canManage && !hasRole(p, 'team_manager') && !hasRole(p, 'admin') && p.id !== me?.id && <button className="icon-btn" title="Remove from team" onClick={() => confirm(`Remove ${p.display_name} from ${team.name}?`) && api.removeFromTeam(p.id).then(reload, (e) => alert(e.message))}>✕</button>}
           </div>
         )) : <span className="dim">No pilots yet.</span>}
       </div>

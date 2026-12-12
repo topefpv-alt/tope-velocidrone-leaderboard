@@ -41,7 +41,7 @@ export default function Events() {
           <h1>Races</h1>
         </div>
         <span className="spacer" />
-        {auth.admin && <Link to="/admin/events/new" className="btn">+ New race</Link>}
+        {auth.raceManager && <Link to="/admin/events/new" className="btn">+ New race</Link>}
       </div>
       {live.length > 0 && <><h2>Live now</h2><div className="grid wide">{live.map((e) => <EventCard key={e.id} e={e} league={league.data} />)}</div></>}
       <h2>Coming up</h2>

@@ -1,5 +1,4 @@
-import { Flag } from './ui.jsx';
-import { formatTime } from '../lib.js';
+import { Flag, TimeGap } from './ui.jsx';
 
 /** Visual bracket for any heat-based format. */
 export function BracketView({ event, built, profileById, onHeatClick }) {
@@ -70,6 +69,7 @@ export function HeatBox({ event, heat, advancing = 0, name, country, current, on
   const lines = res?.entries?.length
     ? [...res.entries].sort((a, b) => a.position - b.position)
     : heat.slots.map((id) => ({ pilotId: id }));
+  const best = Math.min(...lines.filter((e) => e.time && !e.dnf).map((e) => e.time));
   return (
     <div className={`heat-box ${heat.status}`} style={{ cursor: onClick ? 'pointer' : 'default', ...(current ? { boxShadow: '0 0 0 1px var(--pink), var(--glow-pink)' } : {}) }} onClick={() => onClick?.(heat)}>
       <div className="hh"><span>{heat.name.split(' · ').pop()}</span>{heat.status === 'done' ? <span className="dim">Done</span> : current ? <span className="badge live">Next</span> : <span className="dim">{heat.status === 'waiting' ? 'Waiting' : 'Ready'}</span>}</div>
@@ -77,7 +77,7 @@ export function HeatBox({ event, heat, advancing = 0, name, country, current, on
         <div key={e.pilotId || i} className={`heat-line ${res && advancing && e.position <= advancing && !e.dnf ? 'adv' : ''}`}>
           <span className="p">{e.position ? (e.dnf ? '✕' : e.position) : ''}</span>
           <span>{e.pilotId ? <><Flag code={country(e.pilotId)} /> {name(e.pilotId)}</> : <span className="dim">TBD</span>}</span>
-          <span className="mono dim small">{e.time ? formatTime(e.time) : ''}</span>
+          <span className="mono dim small" style={{ textAlign: 'right' }}>{e.time ? <TimeGap plain s={e.time} gap={Number.isFinite(best) ? e.time - best : 0} /> : ''}</span>
         </div>
       ))}
     </div>

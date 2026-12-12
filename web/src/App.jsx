@@ -33,7 +33,6 @@ function Shell() {
   const auth = useAuth();
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
-  const lock = auth.approved ? null : <span className="lock" title="Members only">🔒</span>;
   const invites = useAsync(() => (auth.approved ? api.invites() : []), [auth.approved, auth.profile?.team_id, pathname]);
   const myInvites = (invites.data || []).filter((i) => i.profile_id === auth.profile?.id).length;
   return (
@@ -52,10 +51,10 @@ function Shell() {
             <NavLink to="/pilots">Pilots</NavLink>
             <NavLink to="/history">History</NavLink>
             <span className="sep" />
-            <NavLink to="/events">Races{lock}</NavLink>
-            <NavLink to="/leaders">Ratings{lock}</NavLink>
-            <NavLink to="/teams">Teams{lock}</NavLink>
-            {auth.admin && <NavLink to="/admin">Admin</NavLink>}
+            <NavLink to="/events">Races</NavLink>
+            <NavLink to="/leaders">Ratings</NavLink>
+            <NavLink to="/teams">Teams</NavLink>
+            {(auth.admin || auth.raceManager) && <NavLink to="/admin">{auth.admin ? 'Admin' : 'Manage'}<span className="lock">🔒</span></NavLink>}
           </nav>
           <span className="spacer" />
           {auth.signedIn ? (
@@ -80,13 +79,13 @@ function Shell() {
           <Route path="/history" element={<History />} />
           <Route path="/login" element={<Login />} />
           <Route path="/me" element={<Profile />} />
-          <Route path="/events" element={<Gate><Events /></Gate>} />
-          <Route path="/events/:id" element={<Gate><EventPage /></Gate>} />
-          <Route path="/leaders" element={<Gate><Leaders /></Gate>} />
-          <Route path="/teams" element={<Gate><Teams /></Gate>} />
-          <Route path="/pilot/:id" element={<Gate><Pilot /></Gate>} />
-          <Route path="/admin" element={<Gate admin><Admin /></Gate>} />
-          <Route path="/admin/events/:id" element={<Gate admin><AdminEvent /></Gate>} />
+          <Route path="/events" element={<Events />} />
+          <Route path="/events/:id" element={<EventPage />} />
+          <Route path="/leaders" element={<Leaders />} />
+          <Route path="/teams" element={<Teams />} />
+          <Route path="/pilot/:id" element={<Pilot />} />
+          <Route path="/admin" element={<Gate staff><Admin /></Gate>} />
+          <Route path="/admin/events/:id" element={<Gate races><AdminEvent /></Gate>} />
           <Route path="*" element={<div className="notice">Nothing here. <Link className="link" to="/">Back to the start line</Link>.</div>} />
         </Routes>
       </main>

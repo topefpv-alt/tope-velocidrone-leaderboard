@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useLeague } from '../league.js';
 import { Avatar, ErrorBox, Flag, Loading, Sparkline } from '../components/ui.jsx';
 import { BadgeWall } from '../components/Badges.jsx';
+import { RoleBadges } from '../roles.jsx';
 
 /** Pilot card: rating, team, record and badges. Also used on your own profile. */
 export function PilotCard({ L, profile }) {
@@ -48,8 +49,7 @@ export default function Pilot() {
         <div>
           <h1 style={{ fontSize: 40 }}><Flag code={p.country} /> {p.display_name}</h1>
           <div className="row" style={{ marginTop: 6 }}>
-            {p.role === 'admin' && <span className="badge admin">Admin</span>}
-            {p.role === 'manager' && <span className="badge admin">Team manager</span>}
+            <RoleBadges profile={p} />
             {p.velocidrone_name && <span className="muted small">VelociDrone: {p.velocidrone_name}</span>}
           </div>
         </div>

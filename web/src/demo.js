@@ -2,7 +2,7 @@
 // events at different stages, so every page can be tried before Supabase is set up.
 import { buildEvent } from '../../engine/index.js';
 
-const KEY = 'vd-demo-db-v2';
+const KEY = 'vd-demo-db-v3';
 const SESSION = 'vd-demo-session';
 const uid = () => crypto.randomUUID();
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -29,15 +29,15 @@ function seed() {
   const profiles = NAMES.map((name, i) => ({
     id: uid(), display_name: name, avatar_url: null, discord_name: name.toLowerCase(),
     velocidrone_name: name, country: COUNTRIES[i % COUNTRIES.length], team_id: teams[i % 4].id,
-    role: i === 0 ? 'admin' : 'pilot', status: 'approved', created_at: new Date(now - (60 - i) * day).toISOString(),
+    roles: i === 0 ? ['pilot', 'admin'] : i === 5 ? ['pilot', 'race_manager'] : ['pilot'], status: 'approved', created_at: new Date(now - (60 - i) * day).toISOString(),
     skill: i === 0 ? 0.8 : r(),
   }));
   profiles.push(
-    { id: uid(), display_name: 'SkyRipper', discord_name: 'skyripper', status: 'pending', role: 'pilot', country: 'LV', created_at: new Date(now - 3600e3).toISOString() },
-    { id: uid(), display_name: 'FreshProp', discord_name: 'freshprop', status: 'pending', role: 'pilot', country: 'GB', created_at: new Date(now - 7200e3).toISOString() },
+    { id: uid(), display_name: 'SkyRipper', discord_name: 'skyripper', status: 'pending', roles: ['pilot'], country: 'LV', created_at: new Date(now - 3600e3).toISOString() },
+    { id: uid(), display_name: 'FreshProp', discord_name: 'freshprop', status: 'pending', roles: ['pilot'], country: 'GB', created_at: new Date(now - 7200e3).toISOString() },
   );
   // One manager per team; one open invite for the demo admin.
-  teams.forEach((t, i) => { profiles[i + 1].role = 'manager'; profiles[i + 1].team_id = t.id; });
+  teams.forEach((t, i) => { profiles[i + 1].roles = ['pilot', 'team_manager']; profiles[i + 1].team_id = t.id; });
   const approved = profiles.filter((p) => p.status === 'approved');
   const invites = [{ id: uid(), team_id: teams[1].id, profile_id: profiles[0].id, invited_by: profiles[2].id, status: 'pending', created_at: new Date(now - 5 * 3600e3).toISOString() }];
 
@@ -105,10 +105,11 @@ export function createDemoBackend() {
       const d = load();
       let p;
       if (as === 'pending') {
-        p = { id: uid(), display_name: 'You (new pilot)', discord_name: 'you', status: 'pending', role: 'pilot', created_at: new Date().toISOString() };
+        p = { id: uid(), display_name: 'You (new pilot)', discord_name: 'you', status: 'pending', roles: ['pilot'], created_at: new Date().toISOString() };
         d.profiles.push(p); save();
-      } else if (as === 'manager') p = d.profiles.find((x) => x.role === 'manager');
-      else p = d.profiles.find((x) => x.role === 'admin');
+      } else if (as === 'manager') p = d.profiles.find((x) => x.roles?.includes('team_manager'));
+      else if (as === 'race') p = d.profiles.find((x) => x.roles?.includes('race_manager'));
+      else p = d.profiles.find((x) => x.roles?.includes('admin'));
       localStorage.setItem(SESSION, p.id);
       notify();
     },
@@ -124,6 +125,7 @@ export function createDemoBackend() {
     },
 
     async profiles() { return wait(load().profiles); },
+    async privateInfo() { return wait(load().profiles.map((p) => ({ id: p.id, discord_name: p.discord_name }))); },
     async updateProfile(id, patch) { const p = find(load().profiles, id); Object.assign(p, patch); save(); notify(); return wait(p); },
 
     async teams() { return wait([...load().teams].sort((a, b) => a.name.localeCompare(b.name))); },
@@ -142,7 +144,7 @@ export function createDemoBackend() {
     async respondInvite(id, accept) {
       const d = load(); const inv = find(d.invites || [], id);
       const p = find(d.profiles, inv.profile_id);
-      if (accept && p.role === 'manager') throw new Error('Team managers change teams through an admin');
+      if (accept && p.roles?.includes('team_manager')) throw new Error('Team managers change teams through an admin');
       inv.status = accept ? 'accepted' : 'declined';
       if (accept) { p.team_id = inv.team_id; d.invites.forEach((i) => { if (i.profile_id === p.id && i.status === 'pending') i.status = 'cancelled'; }); }
       save(); notify();

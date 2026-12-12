@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { flag, formatTime, relTime, STATUS_LABEL } from '../lib.js';
+import { flag, formatDelta, formatTime, relTime, STATUS_LABEL } from '../lib.js';
 
 export function Avatar({ profile, size = 28 }) {
   const name = profile?.display_name || profile?.name || '?';
@@ -14,6 +14,13 @@ export function Avatar({ profile, size = 28 }) {
 export const Flag = ({ code }) => (flag(code) ? <span title={code}>{flag(code)}</span> : null);
 export const Pos = ({ n }) => <span className={`pos pos-${n}`}>{n}</span>;
 export const Time = ({ s }) => <span className="time">{formatTime(s)}</span>;
+/** A time with the gap to the leader in small text under it (no gap for the leader). */
+export const TimeGap = ({ s, gap, plain = false }) => (
+  <span className="time-cell">
+    {plain ? formatTime(s) : <Time s={s} />}
+    {gap > 0 && <span className="gap">{formatDelta(gap)}</span>}
+  </span>
+);
 export const StatusBadge = ({ status }) => <span className={`badge ${status}`}>{STATUS_LABEL[status] || status}</span>;
 export const Rel = ({ iso }) => <time dateTime={iso} title={iso ? new Date(iso).toLocaleString() : ''}>{relTime(iso)}</time>;
 

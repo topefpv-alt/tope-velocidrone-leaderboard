@@ -11,17 +11,18 @@ const DiscordLogo = () => (
 export default function Login() {
   const auth = useAuth();
   const [error, setError] = useState(null);
-  if (auth.signedIn) return <Navigate to={auth.approved ? '/events' : '/me'} replace />;
+  if (auth.signedIn) return <Navigate to="/me" replace />;
   const go = (as) => api.signIn(as).catch(setError);
   return (
     <div className="card glow gate">
       <div className="rings" />
       <div className="kicker">Pilot check-in</div>
       <h1>Log in</h1>
-      <p className="muted">Use your Discord account. New members wait for an admin to approve them before they can see races and sign up.</p>
+      <p className="muted">Use your Discord account. Everything on the site is open to read; logging in lets you sign up for races, join a team and, with the right role, run races. New members wait for an admin to approve them.</p>
       <ErrorBox error={error} />
       <div style={{ display: 'grid', gap: 12, marginTop: 18 }}>
         <button className="btn discord" onClick={() => go('admin')}><DiscordLogo /> {DEMO ? 'Demo: log in as the admin' : 'Continue with Discord'}</button>
+        {DEMO && <button className="btn ghost" onClick={() => go('race')}>Demo: log in as a race manager</button>}
         {DEMO && <button className="btn ghost" onClick={() => go('manager')}>Demo: log in as a team manager</button>}
         {DEMO && <button className="btn ghost" onClick={() => go('pending')}>Demo: log in as a new pilot (pending)</button>}
       </div>

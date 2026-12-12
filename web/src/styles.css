@@ -319,3 +319,9 @@ tr.top-1 .rating { color: var(--gold); text-shadow: 0 0 14px rgba(255, 197, 61, 
 .pilot-hero { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
 .invite { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(0, 229, 255, .07); border: 1px solid rgba(0, 229, 255, .3); margin-bottom: 8px; }
 .dot-alert { width: 8px; height: 8px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 8px var(--pink); display: inline-block; }
+.role-checks { display: flex; flex-wrap: wrap; gap: 6px; }
+.role-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--line-strong); cursor: pointer; color: var(--muted); white-space: nowrap; }
+.role-check.on { color: var(--text); border-color: rgba(139, 92, 255, .6); background: rgba(139, 92, 255, .14); }
+.role-check input { margin: 0; }
+.gap { display: block; font: 500 11px var(--mono); color: var(--dim); margin-top: 1px; }
+.time-cell { line-height: 1.15; }

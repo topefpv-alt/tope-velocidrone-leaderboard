@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useSite, dateOnly } from '../lib.js';
-import { Flag, Loading, Rel, Search, Time } from '../components/ui.jsx';
+import { Flag, Loading, Rel, Search, Time, TimeGap } from '../components/ui.jsx';
 import { Feed } from '../components/Feed.jsx';
-import { formatDelta, slugMap, slugOf } from '../leaderboard-utils.js';
+import { slugMap, slugOf } from '../leaderboard-utils.js';
 
 export default function Track() {
   const { id } = useParams();
@@ -41,7 +41,7 @@ export default function Track() {
           <div className="row" style={{ marginBottom: 12 }}><Search value={q} onChange={setQ} /></div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>#</th><th>Pilot</th><th className="num">Time</th><th className="num">Gap</th><th className="hide-sm">Quad</th><th className="hide-sm">Set</th></tr></thead>
+              <thead><tr><th>#</th><th>Pilot</th><th className="num">Time</th><th className="hide-sm">Quad</th><th className="hide-sm">Set</th></tr></thead>
               <tbody>
                 {shown.map((r) => {
                   const slug = slugOf(r, slugs);
@@ -49,8 +49,7 @@ export default function Track() {
                     <tr key={r.rank} className={r.rank === 1 ? 'podium-1' : ''}>
                       <td className={`pos pos-${r.rank}`}>{r.rank}</td>
                       <td><span className="pilot-cell"><Flag code={r.country} />{slug ? <Link to={`/pilots/${slug}`}>{r.pilot}</Link> : r.pilot}</span></td>
-                      <td className="num"><Time s={r.time} /></td>
-                      <td className="num mono muted">{r.rank === 1 ? '' : formatDelta(r.time - record)}</td>
+                      <td className="num"><TimeGap s={r.time} gap={r.rank === 1 ? 0 : r.time - record} /></td>
                       <td className="hide-sm muted">{r.model}</td>
                       <td className="hide-sm dim" title={dateOnly(r.setAt)}><Rel iso={r.setAt} /></td>
                     </tr>

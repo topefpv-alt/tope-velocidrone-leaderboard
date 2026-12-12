@@ -3,8 +3,14 @@
 A website for VelociDrone pilots with:
 
 - **Public leaderboards** (no login): lap records for each track, pilot rankings and a history of every new PB and record. They refresh every 10 minutes.
-- **League racing** (Discord login + admin approval): races in four formats, live brackets, standings, team scoring, a pilot rating and a schedule.
-- **Roles**: pilot, team manager and admin. Team managers invite pilots to their team (the pilot accepts on their profile) and sign their own pilots up for races. Admins can do everything, including moving anyone between teams. A pilot is in at most one team.
+- **League racing**: races in four formats, live brackets, standings, team scoring, a pilot rating and a schedule. Anyone can read all of it without logging in. Taking part (signing up, joining a team) needs a Discord login and admin approval. Only the Admin/Manage pages are locked to visitors.
+- **Times with gaps**: every slower time shows how far behind the leader it is, in small text underneath.
+- **Roles**, and a member can hold several at once (for example pilot + race manager + team manager):
+  - **Pilot**: signs up for races.
+  - **Race manager**: creates and runs races, adds pilots and guests, enters results.
+  - **Team manager**: invites pilots to their team (the pilot accepts on their profile) and signs their own pilots up for races.
+  - **Admin**: everything, including approvals, roles and moving anyone between teams.
+  A pilot is in at most one team.
 - **Ratings**: a pilot rating that moves with every heat, and a team rating (average of the team's 3 best pilots, with the total of all members underneath). Top 3 are highlighted.
 - **Achievements**: badges for pilots (heat winner, hat-trick, race champion, climber, giant killer, 1600 club, record holder…) and teams (top team, elite squad, team champions…), shown on profiles and team cards.
 - **Admin tools**: approve or block members, set roles and teams, create races, enter heat results, manage teams.
@@ -61,9 +67,9 @@ Open the site and log in with Discord **first**. The first account ever created 
 
 What protects the site:
 
-- **The database enforces every rule**, not the website. Supabase row level security: anyone can read the leaderboards; only approved members can read races, teams and profiles; only admins can create or change races, results, teams, approvals and roles. A member can only edit their own name, VelociDrone name, country and team, and sign themselves up (under their own name) for open races. Only the GitHub Actions job, with the service key, can write leaderboard data.
+- **The database enforces every rule**, not the website. Supabase row level security: anyone can read the leaderboards, published races, teams and approved members' public profiles (draft races and Discord account names stay hidden); only race managers and admins can create or change races and results; only admins can change teams, approvals and roles. A member can only edit their own name, VelociDrone name, country and team, and sign themselves up (under their own name) for open races. Only the GitHub Actions job, with the service key, can write leaderboard data.
 - **Teams**: pilots can't put themselves in a team; they join by accepting an invite. Managers can only invite to, remove from and sign up pilots of their own team, and only while a race is open for sign-ups.
-- **Approval**: only Discord accounts count. Accounts made any other way start blocked and can never become admin. Nobody can approve themselves or change their own role, and an admin can't remove their own admin access by accident.
+- **Approval**: only Discord accounts count. Accounts made any other way start blocked and can never become admin. Nobody can approve themselves or change their own roles, and an admin can't remove their own admin access by accident.
 - **No secrets in the website or the repo.** The Supabase anon key in the site is meant to be public; it can only do what the rules above allow. The service key, Discord webhook and VelociDrone token live in GitHub Actions secrets.
 - **No script injection**: React escapes all text, and the site has a Content Security Policy that only allows its own scripts. Avatars can only load from Discord's CDN.
 - **Discord**: names are shown literally, so nobody can sneak `@everyone` pings or formatting into posts.

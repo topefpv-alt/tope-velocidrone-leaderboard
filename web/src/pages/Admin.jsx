@@ -5,22 +5,24 @@ import { useAuth } from '../auth.jsx';
 import { useAsync, dateTime, relTime } from '../lib.js';
 import { Avatar, ErrorBox, Loading, StatusBadge } from '../components/ui.jsx';
 import { FORMATS } from '../../../engine/index.js';
+import { ROLES, hasRole } from '../roles.jsx';
 
 export default function Admin() {
-  const [tab, setTab] = useState('members');
-  const pending = useAsync(() => api.profiles().then((p) => p.filter((x) => x.status === 'pending').length), [tab]);
+  const auth = useAuth();
+  const [tab, setTab] = useState(auth.admin ? 'members' : 'races');
+  const pending = useAsync(() => (auth.admin ? api.profiles().then((p) => p.filter((x) => x.status === 'pending').length) : 0), [tab]);
   return (
     <>
       <div className="kicker">Race control</div>
-      <h1>Admin</h1>
+      <h1>{auth.admin ? 'Admin' : 'Manage races'}</h1>
       <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'members'} onClick={() => setTab('members')}>Members{pending.data ? ` (${pending.data} waiting)` : ''}</button>
+        {auth.admin && <button role="tab" aria-selected={tab === 'members'} onClick={() => setTab('members')}>Members{pending.data ? ` (${pending.data} waiting)` : ''}</button>}
         <button role="tab" aria-selected={tab === 'races'} onClick={() => setTab('races')}>Races</button>
-        <button role="tab" aria-selected={tab === 'teams'} onClick={() => setTab('teams')}>Teams</button>
+        {auth.admin && <button role="tab" aria-selected={tab === 'teams'} onClick={() => setTab('teams')}>Teams</button>}
       </div>
-      {tab === 'members' && <Members />}
+      {tab === 'members' && auth.admin && <Members />}
       {tab === 'races' && <Races />}
-      {tab === 'teams' && <TeamsAdmin />}
+      {tab === 'teams' && auth.admin && <TeamsAdmin />}
     </>
   );
 }
@@ -28,37 +30,47 @@ export default function Admin() {
 function Members() {
   const auth = useAuth();
   const list = useAsync(() => api.profiles(), []);
+  const priv = useAsync(() => api.privateInfo(), []);
   const teams = useAsync(() => api.teams(), []);
   const [error, setError] = useState(null);
   if (list.loading && !list.data) return <Loading />;
-  const act = (id, patch) => api.updateProfile(id, patch).then(list.reload, setError);
+  const discord = new Map((priv.data || []).map((x) => [x.id, x.discord_name]));
+  const act = (id, patch) => { setError(null); return api.updateProfile(id, patch).then(list.reload, setError); };
+  const toggleRole = (p, role, on) => {
+    if (role === 'admin' && on && !confirm(`Make ${p.display_name} an admin? They will be able to do everything you can.`)) return;
+    if (role === 'team_manager' && on && !p.team_id) return setError(`Put ${p.display_name} in a team first: a team manager manages their own team.`);
+    const roles = on ? [...new Set([...(p.roles || []), role])] : (p.roles || []).filter((r) => r !== role);
+    act(p.id, { roles });
+  };
   const order = { pending: 0, approved: 1, blocked: 2 };
   const people = [...(list.data || [])].sort((a, b) => order[a.status] - order[b.status] || String(b.created_at).localeCompare(String(a.created_at)));
   return (
     <>
       <ErrorBox error={error} />
-      <p className="muted">New Discord logins start as <b>pending</b>. Approve the people you know; block anyone who shouldn't get in. <b>Team managers</b> can invite pilots to their own team and sign their pilots up for races. <b>Admins</b> can do everything, including moving anyone between teams.</p>
+      <p className="muted">New Discord logins start as <b>pending</b>. Approve the people you know; block anyone who shouldn't get in. A member can hold several roles at once:</p>
+      <ul className="muted small" style={{ marginTop: -6 }}>
+        {ROLES.map((r) => <li key={r.id}><b>{r.label}</b>: {r.hint}</li>)}
+      </ul>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Member</th><th>Status</th><th>Role</th><th>Team</th><th className="hide-sm">Joined</th><th /></tr></thead>
+          <thead><tr><th>Member</th><th>Status</th><th>Roles</th><th>Team</th><th className="hide-sm">Joined</th><th /></tr></thead>
           <tbody>
             {people.map((p) => (
               <tr key={p.id}>
-                <td><span className="pilot-cell"><Avatar profile={p} size={28} /><span><b>{p.display_name}</b>{p.discord_name && <div className="dim small">@{p.discord_name}</div>}</span></span></td>
-                <td><span className="row" style={{ gap: 6 }}><span className={`badge ${p.status}`}>{p.status}</span>{p.role === 'admin' && <span className="badge admin">Admin</span>}</span></td>
-                <td style={{ width: 150 }}>
-                  {p.id === auth.profile.id || p.status !== 'approved' ? <span className="muted small">{p.role === 'manager' ? 'Team manager' : p.role}</span> : (
-                    <select value={p.role} onChange={(e) => {
-                      const role = e.target.value;
-                      if (role === 'admin' && !confirm(`Make ${p.display_name} an admin? They will be able to do everything you can.`)) return;
-                      if (role === 'manager' && !p.team_id) return setError(`Put ${p.display_name} in a team first: a team manager manages their own team.`);
-                      act(p.id, { role });
-                    }}>
-                      <option value="pilot">Pilot</option>
-                      <option value="manager">Team manager</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  )}
+                <td><span className="pilot-cell"><Avatar profile={p} size={28} /><span><b>{p.display_name}</b>{discord.get(p.id) && <div className="dim small">@{discord.get(p.id)}</div>}</span></span></td>
+                <td><span className={`badge ${p.status}`}>{p.status}</span></td>
+                <td style={{ whiteSpace: 'normal', minWidth: 250 }}>
+                  <div className="role-checks">
+                    {ROLES.map((r) => {
+                      const on = hasRole(p, r.id);
+                      const locked = p.id === auth.profile.id && r.id === 'admin';
+                      return (
+                        <label key={r.id} className={`role-check ${on ? 'on' : ''}`} title={locked ? "You can't remove your own admin role" : r.hint}>
+                          <input type="checkbox" checked={on} disabled={locked} onChange={(e) => toggleRole(p, r.id, e.target.checked)} />{r.label}
+                        </label>
+                      );
+                    })}
+                  </div>
                 </td>
                 <td style={{ width: 170 }}>
                   <select value={p.team_id || ''} onChange={(e) => act(p.id, { team_id: e.target.value || null })}>
@@ -71,7 +83,7 @@ function Members() {
                   {p.id === auth.profile.id ? <span className="dim small">You</span> : (
                     <span className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
                       {p.status !== 'approved' && <button className="btn small" onClick={() => act(p.id, { status: 'approved' })}>Approve</button>}
-                      {p.status !== 'blocked' && <button className="btn small ghost" onClick={() => act(p.id, { status: 'blocked', role: 'pilot' })}>Block</button>}
+                      {p.status !== 'blocked' && <button className="btn small ghost" onClick={() => act(p.id, { status: 'blocked', roles: ['pilot'] })}>Block</button>}
                     </span>
                   )}
                 </td>
@@ -89,7 +101,7 @@ function Races() {
   if (list.loading && !list.data) return <Loading />;
   return (
     <>
-      <div className="row" style={{ marginBottom: 14 }}><span className="muted">Draft races are only visible to admins.</span><span className="spacer" /><Link to="/admin/events/new" className="btn">+ New race</Link></div>
+      <div className="row" style={{ marginBottom: 14 }}><span className="muted">Draft races are only visible to admins and race managers.</span><span className="spacer" /><Link to="/admin/events/new" className="btn">+ New race</Link></div>
       <div className="table-wrap">
         <table>
           <thead><tr><th>Race</th><th>Format</th><th>Status</th><th className="hide-sm">Starts</th><th className="num">Pilots</th></tr></thead>

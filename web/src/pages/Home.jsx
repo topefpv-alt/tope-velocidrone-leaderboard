@@ -12,7 +12,7 @@ export default function Home() {
   const meta = useSite('meta');
   const history = useSite('history');
   const pilots = useSite('pilots');
-  const events = useAsync(() => (auth.approved ? api.events() : []), [auth.approved]);
+  const events = useAsync(() => api.events(), [auth.approved]);
   const tracks = meta.data?.tracks || [];
   const recordsBroken = (history.data || []).filter((e) => e.record).length;
   const upcoming = (events.data || []).filter((e) => e.status !== 'finished' && e.status !== 'draft');
@@ -34,7 +34,7 @@ export default function Home() {
         </div>
       </section>
 
-      {auth.approved && (live || next) && (
+      {(live || next) && (
         <section>
           <h2>Race control <Link className="more" to="/events">Full schedule →</Link></h2>
           <div className="grid wide">
@@ -62,10 +62,10 @@ export default function Home() {
           <div className="row">
             <div>
               <h3>Race in the league</h3>
-              <p className="muted" style={{ margin: '6px 0 0' }}>Log in with Discord to join bump-up brackets, team clashes and rated races. An admin approves new members.</p>
+              <p className="muted" style={{ margin: '6px 0 0' }}>Log in with Discord to sign up for bump-up brackets, team clashes and rated races, and to join a team. An admin approves new members.</p>
             </div>
             <span className="spacer" />
-            <Link to="/login" className="btn">Request access</Link>
+            <Link to="/login" className="btn">Log in</Link>
           </div>
         </section>
       )}

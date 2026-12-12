@@ -4,9 +4,10 @@ import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAsync, dateTime, formatTime } from '../lib.js';
 import { buildEvent, FORMATS, settingsFor } from '../../../engine/index.js';
-import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamTag } from '../components/ui.jsx';
+import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamTag, TimeGap } from '../components/ui.jsx';
 import { BracketView } from '../components/Bracket.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
+import { hasRole } from '../roles.jsx';
 
 export default function EventPage() {
   const { id } = useParams();
@@ -58,8 +59,10 @@ export default function EventPage() {
         <div style={{ display: 'grid', gap: 12, justifyItems: 'end' }}>
           {event.status === 'open' && <Countdown to={event.startsAt} />}
           <div className="row">
-            {event.status === 'open' && auth.approved && (mine ? <button className="btn ghost" onClick={leave}>Leave race</button> : <button className="btn" onClick={join}>Sign up</button>)}
-            {auth.admin && <Link to={`/admin/events/${event.id}`} className="btn ghost">Manage</Link>}
+            {event.status === 'open' && auth.pilot && (mine ? <button className="btn ghost" onClick={leave}>Leave race</button> : <button className="btn" onClick={join}>Sign up</button>)}
+            {event.status === 'open' && !auth.signedIn && <Link to="/login" className="btn">Log in to sign up</Link>}
+            {event.status === 'open' && auth.signedIn && !auth.approved && <span className="muted small">Sign-up opens once an admin approves you</span>}
+            {auth.raceManager && <Link to={`/admin/events/${event.id}`} className="btn ghost">Manage</Link>}
           </div>
         </div>
       </div>
@@ -71,7 +74,7 @@ export default function EventPage() {
             <span className="badge live">Up next</span><b>{built.nextHeat.name}</b>
             <span className="muted">{built.nextHeat.slots.map(name).join(' · ')}</span>
             <span className="spacer" />
-            {auth.admin && <button className="btn small" onClick={() => setHeat(built.nextHeat)}>Enter result</button>}
+            {auth.raceManager && <button className="btn small" onClick={() => setHeat(built.nextHeat)}>Enter result</button>}
           </div>
         </div>
       )}
@@ -82,8 +85,8 @@ export default function EventPage() {
 
       {active === 'bracket' && (
         <>
-          {auth.admin && <p className="dim small">Admin: click a heat (or a bracket's H1/H2/H3) to enter its result.</p>}
-          <BracketView event={event} built={built} profileById={profileById} onHeatClick={auth.admin ? setHeat : undefined} />
+          {auth.raceManager && <p className="dim small">Race manager: click a heat (or a bracket's H1/H2/H3) to enter its result.</p>}
+          <BracketView event={event} built={built} profileById={profileById} onHeatClick={auth.raceManager ? setHeat : undefined} />
         </>
       )}
       {active === 'standings' && <Standings event={event} built={built} name={name} country={country} teamById={teamById} />}
@@ -93,8 +96,8 @@ export default function EventPage() {
           <table>
             <thead><tr><th>Seed</th><th>Pilot</th><th>Team</th><th className="num">Seed time</th></tr></thead>
             <tbody>
-              {[...event.pilots].sort((a, b) => (a.seedTime ?? 1e9) - (b.seedTime ?? 1e9)).map((p, i) => (
-                <tr key={p.id}><td className="pos">{i + 1}</td><td><span className="pilot-cell"><Flag code={profileById.get(p.profileId)?.country} />{p.name}{!p.profileId && <span className="dim small">guest</span>}</span></td><td><TeamTag team={teamById.get(p.team)} /></td><td className="num mono">{p.seedTime != null ? formatTime(p.seedTime) : '—'}</td></tr>
+              {[...event.pilots].sort((a, b) => (a.seedTime ?? 1e9) - (b.seedTime ?? 1e9)).map((p, i, all) => (
+                <tr key={p.id}><td className="pos">{i + 1}</td><td><span className="pilot-cell"><Flag code={profileById.get(p.profileId)?.country} />{p.name}{!p.profileId && <span className="dim small">guest</span>}</span></td><td><TeamTag team={teamById.get(p.team)} /></td><td className="num mono">{p.seedTime != null ? <TimeGap plain s={p.seedTime} gap={p.seedTime - all[0].seedTime} /> : '—'}</td></tr>
               ))}
             </tbody>
           </table>
@@ -135,7 +138,7 @@ function Standings({ event, built, name, country, teamById }) {
                 <td className="hide-sm"><TeamTag team={teamOf(r.pilotId)} /></td>
                 {event.format === 'bump_up' && <td className="mono">{r.bracket || '—'}</td>}
                 {event.format === 'single_elim' && <td className="muted">{r.round === 'Final' ? 'Final' : r.round}</td>}
-                <td className="num mono">{event.format === 'time_trial' ? formatTime(r.time) : r.points ?? '—'}</td>
+                <td className="num mono">{event.format === 'time_trial' ? (r.time != null ? <TimeGap plain s={r.time} gap={r.time - rows[0].time} /> : '—') : r.points ?? '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -167,7 +170,7 @@ function TeamTable({ event, built, teamById }) {
 /** Team managers sign their own pilots up (the database only allows their team, and only while sign-ups are open). */
 function TeamSignup({ event, auth, profileById, teamById, reload, setError }) {
   const team = teamById.get(auth.profile.team_id);
-  const mine = [...profileById.values()].filter((p) => p.team_id === auth.profile.team_id && p.status === 'approved').sort((a, b) => a.display_name.localeCompare(b.display_name));
+  const mine = [...profileById.values()].filter((p) => p.team_id === auth.profile.team_id && p.status === 'approved' && hasRole(p, 'pilot')).sort((a, b) => a.display_name.localeCompare(b.display_name));
   const entered = new Set(event.pilots.map((p) => p.profileId));
   const run = (p) => p.then(reload, setError);
   return (
