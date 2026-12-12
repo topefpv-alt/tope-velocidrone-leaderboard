@@ -1,63 +1,88 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useLeague } from '../league.js';
-import { Avatar, ErrorBox, Flag, Loading, Sparkline, TeamTag } from '../components/ui.jsx';
-import { identity } from '../league.js';
+import { Avatar, ErrorBox, Flag, Loading, Sparkline } from '../components/ui.jsx';
+import { MiniBadges } from '../components/Badges.jsx';
+
+const topClass = (i) => (i < 3 ? `top-${i + 1}` : '');
 
 export default function Leaders() {
   const league = useLeague();
+  const [tab, setTab] = useState('pilots');
   if (league.loading) return <Loading what="ratings" />;
   if (league.error) return <ErrorBox error={league.error} />;
-  const { ratings, trophies, teamById, events, built } = league.data;
-  const winners = [...trophies.entries()].map(([k, t]) => ({ k, ...t, r: ratings.find((x) => x.pilotId === k) })).filter((x) => x.r).sort((a, b) => b.wins - a.wins || b.podiums - a.podiums).slice(0, 8);
-
-  // Team totals across every team race.
-  const teamTotals = new Map();
-  for (const ev of events) for (const t of built.get(ev.id)?.teams || []) teamTotals.set(t.teamId, (teamTotals.get(t.teamId) || 0) + t.points);
-  const teamList = [...teamTotals.entries()].sort((a, b) => b[1] - a[1]);
-
+  const L = league.data;
   return (
     <>
       <div className="kicker">League table</div>
-      <h1>Ratings & leaders</h1>
-      <p className="lead">Every finished heat counts. Beating a higher-rated pilot earns more than beating a lower-rated one. New pilots start at 1500 and are marked provisional for their first five heats.</p>
-      <div className="cols">
-        <section>
-          <h2>Pilot rating</h2>
-          {ratings.length ? (
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th>#</th><th>Pilot</th><th className="num">Rating</th><th className="hide-sm">Trend</th><th className="num">Heats</th><th className="num">Wins</th></tr></thead>
-                <tbody>
-                  {ratings.map((r, i) => (
-                    <tr key={r.pilotId} className={i === 0 ? 'podium-1' : ''}>
-                      <td className={`pos pos-${i + 1}`}>{i + 1}</td>
-                      <td><span className="pilot-cell"><Avatar profile={r.profile || { display_name: r.name }} size={24} /><Flag code={r.profile?.country} />{r.name}{r.provisional && <span className="dim small">prov.</span>}</span></td>
-                      <td className="num rating">{r.rating}</td>
-                      <td className="hide-sm"><Sparkline values={[1500, ...r.history.map((h) => h.rating)].slice(-20)} /></td>
-                      <td className="num">{r.heats}</td>
-                      <td className="num">{r.wins}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <div className="notice">Ratings appear once heats have results.</div>}
-        </section>
-        <aside>
-          <h2>Race winners</h2>
-          {winners.length ? (
-            <div className="table-wrap"><table><tbody>
-              {winners.map((w) => <tr key={w.k}><td>{w.r.name}</td><td className="num">🏆 {w.wins}</td><td className="num dim">{w.podiums} podiums</td></tr>)}
-            </tbody></table></div>
-          ) : <div className="notice">No finished races yet.</div>}
-          <h2>Team standings</h2>
-          {teamList.length ? (
-            <div className="table-wrap"><table><tbody>
-              {teamList.map(([id, pts], i) => <tr key={id}><td className={`pos pos-${i + 1}`}>{i + 1}</td><td><TeamTag team={teamById.get(id)} /></td><td className="num mono">{pts}</td></tr>)}
-            </tbody></table></div>
-          ) : <div className="notice">No team races scored yet.</div>}
-        </aside>
+      <h1>Ratings</h1>
+      <p className="lead">Pilot rating moves with every heat: beating a higher-rated pilot earns more. A team's rating is the average of its three best pilots; the total of every member is shown underneath.</p>
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'pilots'} onClick={() => setTab('pilots')}>Pilots</button>
+        <button role="tab" aria-selected={tab === 'teams'} onClick={() => setTab('teams')}>Teams</button>
       </div>
+      {tab === 'pilots' ? <PilotTable L={L} /> : <TeamTable L={L} />}
     </>
   );
 }
-export { identity };
+
+function PilotTable({ L }) {
+  if (!L.ratings.length) return <div className="notice">Ratings appear once heats have results.</div>;
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Pilot</th><th className="hide-sm">Team</th><th className="num">Rating</th><th className="hide-sm">Trend</th><th className="num">Heats</th><th className="num hide-sm">Heat wins</th></tr></thead>
+        <tbody>
+          {L.ratings.map((r, i) => {
+            const team = L.teamById.get(r.profile?.team_id);
+            return (
+              <tr key={r.pilotId} className={topClass(i)}>
+                <td className={`pos pos-${i + 1}`}>{i + 1}</td>
+                <td>
+                  <span className="pilot-cell">
+                    <Avatar profile={r.profile || { display_name: r.name }} size={26} /><Flag code={r.profile?.country} />
+                    {r.profileId ? <Link to={`/pilot/${r.profileId}`}>{r.name}</Link> : r.name}
+                    {r.provisional && <span className="dim small">prov.</span>}
+                    <MiniBadges earned={L.pilotBadges(r.pilotId)} />
+                  </span>
+                </td>
+                <td className="hide-sm">{team ? <span className="row" style={{ gap: 6 }}><span className="team-dot" style={{ background: team.color }} />{team.name}</span> : <span className="dim">—</span>}</td>
+                <td className="num rating">{r.rating}</td>
+                <td className="hide-sm"><Sparkline values={[1500, ...r.history.map((h) => h.rating)].slice(-20)} /></td>
+                <td className="num">{r.heats}</td>
+                <td className="num hide-sm">{r.wins}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function TeamTable({ L }) {
+  const rated = L.teamTable.filter((t) => t.rating != null);
+  if (!rated.length) return <div className="notice">No teams with pilots yet.</div>;
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Team</th><th className="num">Rating</th><th className="num">Pilots</th><th className="hide-sm">Top 3</th></tr></thead>
+        <tbody>
+          {rated.map((t, i) => {
+            const team = L.teamById.get(t.teamId);
+            const top = (L.members.get(t.teamId) || []).map((k) => ({ k, r: L.ratingByKey.get(k)?.rating ?? 1500, p: L.profileById.get(k.slice(2)) })).sort((a, b) => b.r - a.r).slice(0, 3);
+            return (
+              <tr key={t.teamId} className={topClass(i)}>
+                <td className={`pos pos-${i + 1}`}>{i + 1}</td>
+                <td><span className="pilot-cell"><span className="team-dot" style={{ background: team?.color, width: 14, height: 14 }} /><Link to={`/teams#${t.teamId}`}><b>{team?.name}</b></Link>{team?.tag && <span className="badge">{team.tag}</span>}<MiniBadges earned={L.teamBadges(t.teamId)} /></span></td>
+                <td className="num"><span className="team-rating rating">{t.rating}</span><span className="team-total">total {t.total.toLocaleString()}</span></td>
+                <td className="num">{t.members}</td>
+                <td className="hide-sm muted small">{top.map((x) => `${x.p?.display_name ?? '?'} ${x.r}`).join(' · ')}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

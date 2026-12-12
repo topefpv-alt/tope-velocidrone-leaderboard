@@ -22,6 +22,7 @@ export default function Login() {
       <ErrorBox error={error} />
       <div style={{ display: 'grid', gap: 12, marginTop: 18 }}>
         <button className="btn discord" onClick={() => go('admin')}><DiscordLogo /> {DEMO ? 'Demo: log in as the admin' : 'Continue with Discord'}</button>
+        {DEMO && <button className="btn ghost" onClick={() => go('manager')}>Demo: log in as a team manager</button>}
         {DEMO && <button className="btn ghost" onClick={() => go('pending')}>Demo: log in as a new pilot (pending)</button>}
       </div>
     </div>

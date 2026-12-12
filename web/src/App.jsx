@@ -17,6 +17,8 @@ import Profile from './pages/Profile.jsx';
 import Admin from './pages/Admin.jsx';
 import AdminEvent from './pages/AdminEvent.jsx';
 import Login from './pages/Login.jsx';
+import Pilot from './pages/Pilot.jsx';
+import { useAsync } from './lib.js';
 import { Gate } from './components/Gate.jsx';
 
 export default function App() {
@@ -32,6 +34,8 @@ function Shell() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   const lock = auth.approved ? null : <span className="lock" title="Members only">🔒</span>;
+  const invites = useAsync(() => (auth.approved ? api.invites() : []), [auth.approved, auth.profile?.team_id, pathname]);
+  const myInvites = (invites.data || []).filter((i) => i.profile_id === auth.profile?.id).length;
   return (
     <>
       {DEMO && (
@@ -58,6 +62,7 @@ function Shell() {
             <Link to="/me" className="user-chip">
               {auth.profile.display_name}
               {!auth.approved && <span className="badge pending">Pending</span>}
+              {myInvites > 0 && <span className="dot-alert" title="Team invite waiting" />}
               <Avatar profile={auth.profile} />
             </Link>
           ) : (
@@ -79,6 +84,7 @@ function Shell() {
           <Route path="/events/:id" element={<Gate><EventPage /></Gate>} />
           <Route path="/leaders" element={<Gate><Leaders /></Gate>} />
           <Route path="/teams" element={<Gate><Teams /></Gate>} />
+          <Route path="/pilot/:id" element={<Gate><Pilot /></Gate>} />
           <Route path="/admin" element={<Gate admin><Admin /></Gate>} />
           <Route path="/admin/events/:id" element={<Gate admin><AdminEvent /></Gate>} />
           <Route path="*" element={<div className="notice">Nothing here. <Link className="link" to="/">Back to the start line</Link>.</div>} />

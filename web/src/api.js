@@ -42,6 +42,11 @@ function createSupabaseBackend(sb) {
     async updateProfile(id, patch) { return must(await sb.from('profiles').update(patch).eq('id', id).select().single()); },
 
     async teams() { return must(await sb.from('teams').select('*').order('name')); },
+    async invites() { return must(await sb.from('team_invites').select('*').eq('status', 'pending').order('created_at')); },
+    async invite(teamId, profileId, me) { return must(await sb.from('team_invites').insert({ team_id: teamId, profile_id: profileId, invited_by: me }).select().single()); },
+    async respondInvite(id, accept) { must(await sb.rpc('respond_team_invite', { invite: id, accept })); },
+    async cancelInvite(id) { must(await sb.rpc('cancel_team_invite', { invite: id })); },
+    async removeFromTeam(profileId) { must(await sb.rpc('remove_from_team', { pilot: profileId })); },
     async saveTeam(team) {
       const { id, ...fields } = team;
       return id ? must(await sb.from('teams').update(fields).eq('id', id).select().single()) : must(await sb.from('teams').insert(fields).select().single());

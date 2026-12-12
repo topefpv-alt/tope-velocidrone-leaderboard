@@ -5,14 +5,18 @@ import { useAsync } from '../lib.js';
 import { Avatar, ErrorBox } from '../components/ui.jsx';
 import { Pending } from '../components/Gate.jsx';
 import { Navigate } from 'react-router-dom';
+import { useLeague } from '../league.js';
+import { PilotCard } from './Pilot.jsx';
 
 export default function Profile() {
   const auth = useAuth();
   const teams = useAsync(() => (auth.approved ? api.teams() : []), [auth.approved]);
+  const invites = useAsync(() => (auth.approved ? api.invites() : []), [auth.approved, auth.profile?.team_id]);
+  const league = useLeague();
   const [form, setForm] = useState(null);
   const [msg, setMsg] = useState(null);
   const [error, setError] = useState(null);
-  useEffect(() => { if (auth.profile) setForm({ display_name: auth.profile.display_name || '', velocidrone_name: auth.profile.velocidrone_name || '', country: auth.profile.country || '', team_id: auth.profile.team_id || '' }); }, [auth.profile]);
+  useEffect(() => { if (auth.profile) setForm({ display_name: auth.profile.display_name || '', velocidrone_name: auth.profile.velocidrone_name || '', country: auth.profile.country || '', }); }, [auth.profile]);
   if (auth.loading) return null;
   if (!auth.signedIn) return <Navigate to="/login" replace />;
   if (!form) return null;
@@ -20,7 +24,7 @@ export default function Profile() {
   const save = async (e) => {
     e.preventDefault(); setError(null);
     try {
-      await api.updateProfile(auth.profile.id, { display_name: form.display_name.trim() || 'Pilot', velocidrone_name: form.velocidrone_name.trim() || null, country: form.country.trim().toUpperCase() || null, ...(auth.approved ? { team_id: form.team_id || null } : {}) });
+      await api.updateProfile(auth.profile.id, { display_name: form.display_name.trim() || 'Pilot', velocidrone_name: form.velocidrone_name.trim() || null, country: form.country.trim().toUpperCase() || null });
       await auth.refresh(); setMsg('Saved'); setTimeout(() => setMsg(null), 2000);
     } catch (err) { setError(err); }
   };
@@ -41,23 +45,38 @@ export default function Profile() {
         <span className="spacer" />
         <button className="btn ghost" onClick={() => api.signOut()}>Log out</button>
       </div>
-      <form className="card" style={{ marginTop: 26 }} onSubmit={save}>
+      {auth.approved && <TeamBox auth={auth} teams={teams.data || []} invites={(invites.data || []).filter((i) => i.profile_id === auth.profile.id)} onChange={() => { invites.reload(); auth.refresh(); league.reload(); }} setError={setError} />}
+      {auth.approved && league.data && <PilotCard L={league.data} profile={auth.profile} />}
+      <h2>Edit profile</h2>
+      <form className="card" onSubmit={save}>
         <div className="form-grid">
           <label className="field">Display name<input value={form.display_name} maxLength={40} onChange={set('display_name')} /></label>
           <label className="field">VelociDrone name<input value={form.velocidrone_name} maxLength={60} onChange={set('velocidrone_name')} /><span className="hint">As it appears on the leaderboards</span></label>
           <label className="field">Country<input value={form.country} maxLength={2} placeholder="LV" onChange={set('country')} /><span className="hint">Two-letter code</span></label>
-          {auth.approved && (
-            <label className="field">Team
-              <select value={form.team_id} onChange={set('team_id')}>
-                <option value="">No team</option>
-                {(teams.data || []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            </label>
-          )}
         </div>
         <ErrorBox error={error} />
         <div className="row" style={{ marginTop: 18 }}><button className="btn">Save profile</button>{msg && <span className="muted">{msg}</span>}</div>
       </form>
     </>
+  );
+}
+
+function TeamBox({ auth, teams, invites, onChange, setError }) {
+  const team = teams.find((t) => t.id === auth.profile.team_id);
+  const name = (id) => teams.find((t) => t.id === id)?.name || 'a team';
+  return (
+    <div style={{ marginTop: 22 }}>
+      {invites.map((i) => (
+        <div key={i.id} className="invite">
+          <span className="dot-alert" /> <span><b>{name(i.team_id)}</b> invited you to join{team ? ` (you'd leave ${team.name})` : ''}.</span>
+          <span className="spacer" />
+          <button className="btn small" onClick={() => api.respondInvite(i.id, true).then(onChange, setError)}>Accept</button>
+          <button className="btn small ghost" onClick={() => api.respondInvite(i.id, false).then(onChange, setError)}>Decline</button>
+        </div>
+      ))}
+      {team && auth.profile.role !== 'manager' && (
+        <div className="row small muted">You fly for <b style={{ color: team.color }}>{team.name}</b>.<button className="btn small ghost" onClick={() => confirm(`Leave ${team.name}?`) && api.updateProfile(auth.profile.id, { team_id: null }).then(onChange, setError)}>Leave team</button></div>
+      )}
+    </div>
   );
 }

@@ -64,6 +64,7 @@ export default function EventPage() {
         </div>
       </div>
       <ErrorBox error={error} />
+      {event.status === 'open' && auth.manager && <TeamSignup event={event} auth={auth} profileById={profileById} teamById={teamById} reload={data.reload} setError={setError} />}
       {built.nextHeat && event.status === 'live' && (
         <div className="card glow" style={{ marginTop: 18 }}>
           <div className="row">
@@ -159,6 +160,26 @@ function TeamTable({ event, built, teamById }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Team managers sign their own pilots up (the database only allows their team, and only while sign-ups are open). */
+function TeamSignup({ event, auth, profileById, teamById, reload, setError }) {
+  const team = teamById.get(auth.profile.team_id);
+  const mine = [...profileById.values()].filter((p) => p.team_id === auth.profile.team_id && p.status === 'approved').sort((a, b) => a.display_name.localeCompare(b.display_name));
+  const entered = new Set(event.pilots.map((p) => p.profileId));
+  const run = (p) => p.then(reload, setError);
+  return (
+    <div className="card" style={{ marginTop: 18, borderColor: team?.color }}>
+      <div className="row" style={{ marginBottom: 10 }}><span className="team-dot" style={{ background: team?.color }} /><b>Sign up {team?.name} pilots</b><span className="spacer" />
+        {mine.some((p) => !entered.has(p.id)) && <button className="btn small" onClick={() => run(Promise.all(mine.filter((p) => !entered.has(p.id)).map((p) => api.join(event.id, p))))}>Sign up everyone</button>}
+      </div>
+      <div className="badges">
+        {mine.map((p) => entered.has(p.id)
+          ? <button key={p.id} className="btn small ghost" title="Withdraw" onClick={() => run(api.leave(event.id, p.id))}>✓ {p.display_name} ✕</button>
+          : <button key={p.id} className="btn small ghost" onClick={() => run(api.join(event.id, p))}>+ {p.display_name}</button>)}
+      </div>
     </div>
   );
 }

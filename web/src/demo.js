@@ -2,7 +2,7 @@
 // events at different stages, so every page can be tried before Supabase is set up.
 import { buildEvent } from '../../engine/index.js';
 
-const KEY = 'vd-demo-db-v1';
+const KEY = 'vd-demo-db-v2';
 const SESSION = 'vd-demo-session';
 const uid = () => crypto.randomUUID();
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -36,7 +36,10 @@ function seed() {
     { id: uid(), display_name: 'SkyRipper', discord_name: 'skyripper', status: 'pending', role: 'pilot', country: 'LV', created_at: new Date(now - 3600e3).toISOString() },
     { id: uid(), display_name: 'FreshProp', discord_name: 'freshprop', status: 'pending', role: 'pilot', country: 'GB', created_at: new Date(now - 7200e3).toISOString() },
   );
+  // One manager per team; one open invite for the demo admin.
+  teams.forEach((t, i) => { profiles[i + 1].role = 'manager'; profiles[i + 1].team_id = t.id; });
   const approved = profiles.filter((p) => p.status === 'approved');
+  const invites = [{ id: uid(), team_id: teams[1].id, profile_id: profiles[0].id, invited_by: profiles[2].id, status: 'pending', created_at: new Date(now - 5 * 3600e3).toISOString() }];
 
   const mkEvent = (fields, count, opts = {}) => {
     const pool = [...approved].sort(() => r() - 0.5).slice(0, count);
@@ -57,7 +60,7 @@ function seed() {
     mkEvent({ name: 'Bump-Up Open #2', format: 'bump_up', status: 'open', startsAt: new Date(now + 9 * day).toISOString(), settings: { bracketSize: 4, bumpCount: 2, heatsPerBracket: 3 }, description: 'Sign up now. Seeding from Track 2207 lap times.' }, 9, { seeded: false }),
     mkEvent({ name: 'Time Trial: Mock Track A', format: 'time_trial', status: 'live', startsAt: new Date(now - 1 * day).toISOString(), trackId: 1001, trackName: 'Mock Track A', description: 'Best lap by Sunday night wins.' }, 14),
   ];
-  return { teams, profiles: profiles.map(({ skill, ...p }) => p), events };
+  return { teams, invites, profiles: profiles.map(({ skill, ...p }) => p), events };
 }
 
 /** Fill in heat results: better skill tends to win, with some luck. */
@@ -104,7 +107,8 @@ export function createDemoBackend() {
       if (as === 'pending') {
         p = { id: uid(), display_name: 'You (new pilot)', discord_name: 'you', status: 'pending', role: 'pilot', created_at: new Date().toISOString() };
         d.profiles.push(p); save();
-      } else p = d.profiles.find((x) => x.role === 'admin');
+      } else if (as === 'manager') p = d.profiles.find((x) => x.role === 'manager');
+      else p = d.profiles.find((x) => x.role === 'admin');
       localStorage.setItem(SESSION, p.id);
       notify();
     },
@@ -128,6 +132,23 @@ export function createDemoBackend() {
       if (team.id) Object.assign(find(d.teams, team.id), team); else d.teams.push({ ...team, id: uid(), created_at: new Date().toISOString() });
       save(); return wait(team);
     },
+    async invites() { return wait((load().invites || []).filter((i) => i.status === 'pending')); },
+    async invite(teamId, profileId, me) {
+      const d = load(); d.invites = d.invites || [];
+      if (d.invites.some((i) => i.team_id === teamId && i.profile_id === profileId && i.status === 'pending')) throw new Error('That pilot already has an invite from this team.');
+      const inv = { id: uid(), team_id: teamId, profile_id: profileId, invited_by: me, status: 'pending', created_at: new Date().toISOString() };
+      d.invites.push(inv); save(); return wait(inv);
+    },
+    async respondInvite(id, accept) {
+      const d = load(); const inv = find(d.invites || [], id);
+      const p = find(d.profiles, inv.profile_id);
+      if (accept && p.role === 'manager') throw new Error('Team managers change teams through an admin');
+      inv.status = accept ? 'accepted' : 'declined';
+      if (accept) { p.team_id = inv.team_id; d.invites.forEach((i) => { if (i.profile_id === p.id && i.status === 'pending') i.status = 'cancelled'; }); }
+      save(); notify();
+    },
+    async cancelInvite(id) { const inv = find(load().invites || [], id); inv.status = 'cancelled'; save(); },
+    async removeFromTeam(profileId) { const p = find(load().profiles, profileId); p.team_id = null; save(); notify(); },
     async deleteTeam(id) { const d = load(); d.teams = d.teams.filter((t) => t.id !== id); d.profiles.forEach((p) => { if (p.team_id === id) p.team_id = null; }); save(); },
 
     async events() { return wait([...load().events].sort((a, b) => a.startsAt.localeCompare(b.startsAt))); },

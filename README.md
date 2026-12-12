@@ -4,7 +4,10 @@ A website for VelociDrone pilots with:
 
 - **Public leaderboards** (no login): lap records for each track, pilot rankings and a history of every new PB and record. They refresh every 10 minutes.
 - **League racing** (Discord login + admin approval): races in four formats, live brackets, standings, team scoring, a pilot rating and a schedule.
-- **Admin tools**: approve or block members, make other admins, create races, enter heat results, manage teams.
+- **Roles**: pilot, team manager and admin. Team managers invite pilots to their team (the pilot accepts on their profile) and sign their own pilots up for races. Admins can do everything, including moving anyone between teams. A pilot is in at most one team.
+- **Ratings**: a pilot rating that moves with every heat, and a team rating (average of the team's 3 best pilots, with the total of all members underneath). Top 3 are highlighted.
+- **Achievements**: badges for pilots (heat winner, hat-trick, race champion, climber, giant killer, 1600 club, record holder…) and teams (top team, elite squad, team champions…), shown on profiles and team cards.
+- **Admin tools**: approve or block members, set roles and teams, create races, enter heat results, manage teams.
 - **Discord**: new PBs and records are posted to a channel, and there's an optional bot with slash commands.
 
 It runs free: the site is on GitHub Pages, logins and race data live in Supabase (free tier), and GitHub Actions pulls the leaderboards.
@@ -30,7 +33,7 @@ You need: this repo, a free [Supabase](https://supabase.com) account, and a Disc
 
 ### 1. Supabase project
 1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard). Any region, free plan.
-2. **SQL Editor → New query**, paste all of [`supabase/schema.sql`](supabase/schema.sql), **Run**.
+2. **SQL Editor → New query**, paste all of [`supabase/schema.sql`](supabase/schema.sql), **Run**. (After an update to that file, paste and run it again: it's safe to re-run.)
 3. **Project Settings → API**: note the **Project URL**, the **anon public** key and the **service_role** key.
 
 ### 2. Discord login
@@ -59,6 +62,7 @@ Open the site and log in with Discord **first**. The first account ever created 
 What protects the site:
 
 - **The database enforces every rule**, not the website. Supabase row level security: anyone can read the leaderboards; only approved members can read races, teams and profiles; only admins can create or change races, results, teams, approvals and roles. A member can only edit their own name, VelociDrone name, country and team, and sign themselves up (under their own name) for open races. Only the GitHub Actions job, with the service key, can write leaderboard data.
+- **Teams**: pilots can't put themselves in a team; they join by accepting an invite. Managers can only invite to, remove from and sign up pilots of their own team, and only while a race is open for sign-ups.
 - **Approval**: only Discord accounts count. Accounts made any other way start blocked and can never become admin. Nobody can approve themselves or change their own role, and an admin can't remove their own admin access by accident.
 - **No secrets in the website or the repo.** The Supabase anon key in the site is meant to be public; it can only do what the rules above allow. The service key, Discord webhook and VelociDrone token live in GitHub Actions secrets.
 - **No script injection**: React escapes all text, and the site has a Content Security Policy that only allows its own scripts. Avatars can only load from Discord's CDN.

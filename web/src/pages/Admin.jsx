@@ -28,6 +28,7 @@ export default function Admin() {
 function Members() {
   const auth = useAuth();
   const list = useAsync(() => api.profiles(), []);
+  const teams = useAsync(() => api.teams(), []);
   const [error, setError] = useState(null);
   if (list.loading && !list.data) return <Loading />;
   const act = (id, patch) => api.updateProfile(id, patch).then(list.reload, setError);
@@ -36,24 +37,41 @@ function Members() {
   return (
     <>
       <ErrorBox error={error} />
-      <p className="muted">New Discord logins start as <b>pending</b>. Approve the people you know; block anyone who shouldn't get in. Admins can manage races, results, teams and members.</p>
+      <p className="muted">New Discord logins start as <b>pending</b>. Approve the people you know; block anyone who shouldn't get in. <b>Team managers</b> can invite pilots to their own team and sign their pilots up for races. <b>Admins</b> can do everything, including moving anyone between teams.</p>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Member</th><th>Status</th><th className="hide-sm">Joined</th><th /></tr></thead>
+          <thead><tr><th>Member</th><th>Status</th><th>Role</th><th>Team</th><th className="hide-sm">Joined</th><th /></tr></thead>
           <tbody>
             {people.map((p) => (
               <tr key={p.id}>
                 <td><span className="pilot-cell"><Avatar profile={p} size={28} /><span><b>{p.display_name}</b>{p.discord_name && <div className="dim small">@{p.discord_name}</div>}</span></span></td>
                 <td><span className="row" style={{ gap: 6 }}><span className={`badge ${p.status}`}>{p.status}</span>{p.role === 'admin' && <span className="badge admin">Admin</span>}</span></td>
+                <td style={{ width: 150 }}>
+                  {p.id === auth.profile.id || p.status !== 'approved' ? <span className="muted small">{p.role === 'manager' ? 'Team manager' : p.role}</span> : (
+                    <select value={p.role} onChange={(e) => {
+                      const role = e.target.value;
+                      if (role === 'admin' && !confirm(`Make ${p.display_name} an admin? They will be able to do everything you can.`)) return;
+                      if (role === 'manager' && !p.team_id) return setError(`Put ${p.display_name} in a team first: a team manager manages their own team.`);
+                      act(p.id, { role });
+                    }}>
+                      <option value="pilot">Pilot</option>
+                      <option value="manager">Team manager</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                  )}
+                </td>
+                <td style={{ width: 170 }}>
+                  <select value={p.team_id || ''} onChange={(e) => act(p.id, { team_id: e.target.value || null })}>
+                    <option value="">No team</option>
+                    {(teams.data || []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                </td>
                 <td className="hide-sm dim">{relTime(p.created_at)}</td>
                 <td className="num">
                   {p.id === auth.profile.id ? <span className="dim small">You</span> : (
                     <span className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
                       {p.status !== 'approved' && <button className="btn small" onClick={() => act(p.id, { status: 'approved' })}>Approve</button>}
                       {p.status !== 'blocked' && <button className="btn small ghost" onClick={() => act(p.id, { status: 'blocked', role: 'pilot' })}>Block</button>}
-                      {p.status === 'approved' && (p.role === 'admin'
-                        ? <button className="btn small ghost" onClick={() => act(p.id, { role: 'pilot' })}>Remove admin</button>
-                        : <button className="btn small ghost" onClick={() => confirm(`Make ${p.display_name} an admin? They will be able to do everything you can.`) && act(p.id, { role: 'admin' })}>Make admin</button>)}
                     </span>
                   )}
                 </td>

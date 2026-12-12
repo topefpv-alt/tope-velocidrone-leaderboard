@@ -91,3 +91,33 @@ test('ratings reward winners and stay zero-sum-ish', () => {
   runAll(ev);
   assert.equal(heatsFromEvents([ev], buildEvent).length, 3);
 });
+
+import { teamRatings, pilotStats, badgesFor, PILOT_BADGES, TEAM_BADGES, addLeaderboardStats } from '../engine/index.js';
+
+test('team rating is the average of the top 3, total is the sum', () => {
+  const teams = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const members = new Map([['a', ['x1', 'x2', 'x3', 'x4']], ['b', ['y1', 'y2']], ['c', []]]);
+  const ratingOf = new Map([['x1', 1700], ['x2', 1600], ['x3', 1500], ['x4', 1100], ['y1', 1650], ['y2', 1640]]);
+  const r = teamRatings(teams, members, ratingOf);
+  assert.deepEqual(r.map((t) => [t.teamId, t.rating, t.total, t.rank]), [['b', 1645, 3290, 1], ['a', 1600, 5900, 2], ['c', null, 0, null]]);
+});
+
+test('achievements from a finished bump-up race', () => {
+  const ev = { id: 'e', format: 'bump_up', status: 'finished', teamEvent: true, pilots: pilots(16), settings: { bracketSize: 4, bumpCount: 2, heatsPerBracket: 3 } };
+  const reverse = (slots) => [...slots].sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)));
+  runAll(ev, reverse);
+  const built = new Map([[ev.id, buildEvent(ev)]]);
+  const identity = (p) => p.id;
+  const heats = built.get('e').heats.map((h) => ({ id: h.id, entries: ev.results[h.id].entries }));
+  const ratings = computeRatings(heats);
+  const stats = pilotStats({ events: [ev], built, identity, ratings });
+  const champ = badgesFor(PILOT_BADGES, stats.get('p16')).map((b) => b.id);
+  for (const id of ['rookie', 'winner', 'hattrick', 'podium', 'champion', 'climber', 'teamplayer']) assert.ok(champ.includes(id), id);
+  assert.equal(stats.get('p16').bestClimb, 6);
+  // upset: a low-rated pilot beats a high-rated one
+  const up = computeRatings([...Array(8)].map(() => ({ entries: [{ pilotId: 'hi', position: 1 }, { pilotId: 'lo', position: 2 }] })).concat([{ entries: [{ pilotId: 'lo', position: 1 }, { pilotId: 'hi', position: 2 }] }]));
+  assert.ok(up.get('lo').bestUpset >= 100);
+  addLeaderboardStats(stats, [{ name: 'Pilot 16', wins: 1, tracks: [{ rank: 1 }] }], (k) => `Pilot ${k.slice(1)}`);
+  assert.ok(badgesFor(PILOT_BADGES, stats.get('p16')).some((b) => b.id === 'record'));
+  assert.deepEqual(badgesFor(TEAM_BADGES, { rank: 1, members: 5, rating: 1600, teamRaceWins: 1, memberRaceWins: 3 }).length, 5);
+});

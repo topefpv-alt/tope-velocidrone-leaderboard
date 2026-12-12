@@ -17,6 +17,7 @@ export function AuthProvider({ children }) {
     signedIn: !!state.session,
     approved: profile?.status === 'approved',
     admin: profile?.status === 'approved' && profile?.role === 'admin',
+    manager: profile?.status === 'approved' && profile?.role === 'manager' && !!profile?.team_id,
     refresh,
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

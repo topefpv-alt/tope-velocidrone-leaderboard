@@ -301,3 +301,21 @@ label.field input, label.field select, label.field textarea { font: 400 15px var
 .bracket-row > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bracket-row.champ { background: linear-gradient(90deg, rgba(255, 197, 61, .18), transparent 85%); }
 .bracket-row.champ .pts::after { content: ' 🏆'; font-size: 11px; }
+
+/* ---------- top 3 + badges ---------- */
+tr.top-1 { background: linear-gradient(90deg, rgba(255, 197, 61, .16), transparent 70%); box-shadow: inset 3px 0 0 var(--gold); }
+tr.top-2 { background: linear-gradient(90deg, rgba(201, 209, 230, .12), transparent 70%); box-shadow: inset 3px 0 0 var(--silver); }
+tr.top-3 { background: linear-gradient(90deg, rgba(224, 138, 79, .13), transparent 70%); box-shadow: inset 3px 0 0 var(--bronze); }
+tr.top-1 .rating { color: var(--gold); text-shadow: 0 0 14px rgba(255, 197, 61, .5); }
+.team-rating { font: 700 20px/1 var(--mono); }
+.team-total { display: block; font: 500 11px var(--mono); color: var(--dim); margin-top: 3px; letter-spacing: .02em; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.ach { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 999px; background: linear-gradient(var(--panel-solid), var(--panel-solid)) padding-box, var(--grad) border-box; border: 1px solid transparent; font-size: 13px; }
+.ach .i { font-size: 17px; filter: drop-shadow(0 0 6px rgba(255, 46, 136, .5)); }
+.ach small { display: block; color: var(--dim); font-size: 11px; line-height: 1.2; }
+.ach.locked { background: rgba(255, 255, 255, .03); border: 1px dashed var(--line-strong); opacity: .5; filter: grayscale(1); }
+.mini-badges { display: inline-flex; gap: 2px; font-size: 13px; margin-left: 6px; }
+.big-rating { font: 700 46px/1 var(--mono); }
+.pilot-hero { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+.invite { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(0, 229, 255, .07); border: 1px solid rgba(0, 229, 255, .3); margin-bottom: 8px; }
+.dot-alert { width: 8px; height: 8px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 8px var(--pink); display: inline-block; }

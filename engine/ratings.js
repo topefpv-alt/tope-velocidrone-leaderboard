@@ -15,7 +15,7 @@ export function expected(a, b) {
 export function computeRatings(heats, { k = 32, provisionalHeats = 5 } = {}) {
   const table = new Map();
   const get = (id) => {
-    if (!table.has(id)) table.set(id, { pilotId: id, rating: START_RATING, heats: 0, wins: 0, peak: START_RATING, history: [] });
+    if (!table.has(id)) table.set(id, { pilotId: id, rating: START_RATING, heats: 0, wins: 0, peak: START_RATING, bestUpset: 0, history: [] });
     return table.get(id);
   };
   for (const heat of heats) {
@@ -28,6 +28,9 @@ export function computeRatings(heats, { k = 32, provisionalHeats = 5 } = {}) {
       for (let j = i + 1; j < entries.length; j++) {
         const a = entries[i], b = entries[j];
         const score = rank(a) < rank(b) ? 1 : rank(a) > rank(b) ? 0 : 0.5;
+        // Biggest rating gap a pilot has overcome (for the "giant killer" badge).
+        if (score === 1) get(a.pilotId).bestUpset = Math.max(get(a.pilotId).bestUpset, before.get(b.pilotId) - before.get(a.pilotId));
+        if (score === 0) get(b.pilotId).bestUpset = Math.max(get(b.pilotId).bestUpset, before.get(a.pilotId) - before.get(b.pilotId));
         const ea = expected(before.get(a.pilotId), before.get(b.pilotId));
         const ka = (get(a.pilotId).heats < provisionalHeats ? k * 1.5 : k) / (entries.length - 1);
         const kb = (get(b.pilotId).heats < provisionalHeats ? k * 1.5 : k) / (entries.length - 1);
@@ -44,7 +47,7 @@ export function computeRatings(heats, { k = 32, provisionalHeats = 5 } = {}) {
       r.history.push({ at: heat.at || null, rating: Math.round(r.rating) });
     }
   }
-  for (const r of table.values()) { r.rating = Math.round(r.rating); r.peak = Math.round(r.peak); r.provisional = r.heats < provisionalHeats; }
+  for (const r of table.values()) { r.rating = Math.round(r.rating); r.peak = Math.round(r.peak); r.bestUpset = Math.round(r.bestUpset); r.provisional = r.heats < provisionalHeats; }
   return table;
 }
 

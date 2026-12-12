@@ -1,18 +1,19 @@
 import { api } from './api.js';
 import { useAsync } from './lib.js';
-import { buildEvent, computeRatings } from '../../engine/index.js';
+import { buildEvent, computeRatings, teamRatings, pilotStats, addLeaderboardStats, badgesFor, PILOT_BADGES, TEAM_BADGES, START_RATING } from '../../engine/index.js';
 
 /** Who an event entry is across events: their profile, or a guest by name. */
 export const identity = (entry) => (entry.profileId ? `p:${entry.profileId}` : `g:${String(entry.name).toLowerCase()}`);
+export const profileKey = (id) => `p:${id}`;
 
 export function useLeague() {
   return useAsync(async () => {
-    const [events, profiles, teams] = await Promise.all([api.events(), api.profiles(), api.teams()]);
-    return makeLeague(events, profiles, teams);
+    const [events, profiles, teams, vdPilots] = await Promise.all([api.events(), api.profiles(), api.teams(), api.siteData('pilots').catch(() => null)]);
+    return makeLeague(events, profiles, teams, vdPilots || []);
   }, []);
 }
 
-export function makeLeague(events, profiles, teams) {
+export function makeLeague(events, profiles, teams, vdPilots = []) {
   const profileById = new Map(profiles.map((p) => [p.id, p]));
   const teamById = new Map(teams.map((t) => [t.id, t]));
   const built = new Map();
@@ -20,7 +21,7 @@ export function makeLeague(events, profiles, teams) {
     try { built.set(ev.id, buildEvent(ev)); } catch (err) { built.set(ev.id, { error: err, rounds: [], heats: [], standings: [], teams: [] }); }
   }
 
-  // Ratings across every finished heat, oldest event first.
+  // ----- pilot ratings: every finished heat, oldest race first
   const heats = [];
   const names = new Map();
   for (const ev of [...events].sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
@@ -34,24 +35,32 @@ export function makeLeague(events, profiles, teams) {
   }
   const ratingTable = computeRatings(heats);
   const ratings = [...ratingTable.values()].map((r) => ({ ...r, ...names.get(r.pilotId), profile: profileById.get(names.get(r.pilotId)?.profileId) }))
-    .sort((a, b) => b.rating - a.rating);
+    .sort((a, b) => b.rating - a.rating)
+    .map((r, i) => ({ ...r, rank: i + 1 }));
+  const ratingByKey = new Map(ratings.map((r) => [r.pilotId, r]));
 
-  // Event wins and podiums per identity.
-  const trophies = new Map();
-  for (const ev of events) {
-    const b = built.get(ev.id);
-    if (ev.status !== 'finished' || !b?.standings?.length) continue;
-    const idOf = new Map(ev.pilots.map((p) => [p.id, identity(p)]));
-    b.standings.slice(0, 3).forEach((s, i) => {
-      const k = idOf.get(s.pilotId);
-      if (!k) return;
-      const t = trophies.get(k) || { wins: 0, podiums: 0 };
-      if (i === 0) t.wins++;
-      t.podiums++;
-      trophies.set(k, t);
-    });
-  }
-  return { events, profiles, teams, profileById, teamById, built, ratings, trophies };
+  // ----- team ratings: average of the top 3 members, total of all members
+  const approved = profiles.filter((p) => p.status === 'approved');
+  const members = new Map(teams.map((t) => [t.id, approved.filter((p) => p.team_id === t.id).map((p) => profileKey(p.id))]));
+  const teamTable = teamRatings(teams, members, new Map(ratings.map((r) => [r.pilotId, r.rating])));
+
+  // ----- achievements
+  const stats = pilotStats({ events, built, identity, ratings: ratingTable });
+  addLeaderboardStats(stats, vdPilots, (k) => {
+    const p = profileById.get(k.slice(2));
+    return p ? p.velocidrone_name || p.display_name : names.get(k)?.name;
+  });
+  const pilotBadges = (k) => badgesFor(PILOT_BADGES, stats.get(k) || {});
+  const raceWins = (k) => stats.get(k)?.raceWins || 0;
+  const teamStats = new Map(teamTable.map((t) => [t.teamId, {
+    ...t,
+    teamRaceWins: events.filter((ev) => ev.teamEvent && ev.status === 'finished' && built.get(ev.id)?.teams?.[0]?.teamId === t.teamId && built.get(ev.id).teams[0].points > 0).length,
+    memberRaceWins: (members.get(t.teamId) || []).reduce((n, k) => n + raceWins(k), 0),
+  }]));
+  const teamBadges = (id) => badgesFor(TEAM_BADGES, teamStats.get(id) || {});
+
+  return {
+    events, profiles, teams, profileById, teamById, built, ratings, ratingByKey, members, teamTable, teamStats,
+    stats, pilotBadges, teamBadges, startRating: START_RATING,
+  };
 }
-
-export const pilotName = (ev, id) => ev.pilots.find((p) => p.id === id)?.name ?? '—';

@@ -13,7 +13,7 @@ export function BracketView({ event, built, profileById, onHeatClick }) {
       <div className="bracket flow">
         {built.rounds.map((r) => {
           const field = r.standings.length ? r.standings.map((s) => s.pilotId) : r.heats[0].slots;
-          const current = r.heats.some((h) => h.id === built.nextHeat?.id);
+          const current = event.status === 'live' && r.heats.some((h) => h.id === built.nextHeat?.id);
           return (
             <div className="bracket-col" key={r.id}>
               <div className={`bracket-box ${r.complete ? 'complete' : ''} ${current ? 'current' : ''}`}>
@@ -57,7 +57,7 @@ export function BracketView({ event, built, profileById, onHeatClick }) {
         <div className="bracket-col" key={r.id}>
           <h3>{r.name}</h3>
           <div className="stack">
-            {r.heats.map((h) => <HeatBox key={h.id} event={event} heat={h} advancing={r.advancing} name={name} country={country} current={h.id === built.nextHeat?.id} onClick={onHeatClick} />)}
+            {r.heats.map((h) => <HeatBox key={h.id} event={event} heat={h} advancing={r.advancing} name={name} country={country} current={event.status === 'live' && h.id === built.nextHeat?.id} onClick={onHeatClick} />)}
           </div>
         </div>
       ))}
