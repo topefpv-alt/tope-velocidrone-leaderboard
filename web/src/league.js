@@ -39,7 +39,7 @@ export function makeLeague(events, profiles, teams, vdPilots = []) {
     .map((r, i) => ({ ...r, rank: i + 1 }));
   const ratingByKey = new Map(ratings.map((r) => [r.pilotId, r]));
 
-  // ----- team ratings: average of the top 3 members, total of all members
+  // ----- team ratings: average of the top 3 members, plus the average of all members
   const approved = profiles.filter((p) => p.status === 'approved');
   const members = new Map(teams.map((t) => [t.id, approved.filter((p) => p.team_id === t.id).map((p) => profileKey(p.id))]));
   const teamTable = teamRatings(teams, members, new Map(ratings.map((r) => [r.pilotId, r.rating])));

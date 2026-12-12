@@ -11,7 +11,7 @@ A website for VelociDrone pilots with:
   - **Team manager**: invites pilots to their team (the pilot accepts on their profile) and signs their own pilots up for races.
   - **Admin**: everything, including approvals, roles and moving anyone between teams.
   A pilot is in at most one team.
-- **Ratings**: a pilot rating that moves with every heat, and a team rating (average of the team's 3 best pilots, with the total of all members underneath). Top 3 are highlighted.
+- **Ratings**: a pilot rating that moves with every heat, and a team rating (average of the team's 3 best pilots, with the average of all its pilots underneath). Top 3 are highlighted.
 - **Achievements**: badges for pilots (heat winner, hat-trick, race champion, climber, giant killer, 1600 club, record holder…) and teams (top team, elite squad, team champions…), shown on profiles and team cards.
 - **Admin tools**: approve or block members, set roles and teams, create races, enter heat results, manage teams.
 - **Discord**: new PBs and records are posted to a channel, and there's an optional bot with slash commands.

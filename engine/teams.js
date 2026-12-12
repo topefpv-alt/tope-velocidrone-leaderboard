@@ -1,5 +1,5 @@
 // Team rating: the average of the team's three best pilot ratings is the main
-// number; the sum of every member's rating is shown as the total.
+// number; the average of every member's rating is shown under it.
 import { START_RATING } from './ratings.js';
 
 /**
@@ -14,11 +14,11 @@ export function teamRatings(teams, members, ratingOf, { top = 3 } = {}) {
       return {
         teamId: t.id,
         rating: best.length ? Math.round(best.reduce((n, r) => n + r, 0) / best.length) : null,
-        total: ratings.reduce((n, r) => n + r, 0),
+        average: ratings.length ? Math.round(ratings.reduce((n, r) => n + r, 0) / ratings.length) : null,
         members: ratings.length,
         counted: best.length,
       };
     })
-    .sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || b.total - a.total)
+    .sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || (b.average ?? -1) - (a.average ?? -1))
     .map((t, i) => ({ ...t, rank: t.rating == null ? null : i + 1 }));
 }

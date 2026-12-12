@@ -94,12 +94,12 @@ test('ratings reward winners and stay zero-sum-ish', () => {
 
 import { teamRatings, pilotStats, badgesFor, PILOT_BADGES, TEAM_BADGES, addLeaderboardStats } from '../engine/index.js';
 
-test('team rating is the average of the top 3, total is the sum', () => {
+test('team rating is the average of the top 3, average of all members underneath', () => {
   const teams = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
   const members = new Map([['a', ['x1', 'x2', 'x3', 'x4']], ['b', ['y1', 'y2']], ['c', []]]);
   const ratingOf = new Map([['x1', 1700], ['x2', 1600], ['x3', 1500], ['x4', 1100], ['y1', 1650], ['y2', 1640]]);
   const r = teamRatings(teams, members, ratingOf);
-  assert.deepEqual(r.map((t) => [t.teamId, t.rating, t.total, t.rank]), [['b', 1645, 3290, 1], ['a', 1600, 5900, 2], ['c', null, 0, null]]);
+  assert.deepEqual(r.map((t) => [t.teamId, t.rating, t.average, t.rank]), [['b', 1645, 1645, 1], ['a', 1600, 1475, 2], ['c', null, null, null]]);
 });
 
 test('achievements from a finished bump-up race', () => {
