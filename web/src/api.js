@@ -53,6 +53,13 @@ function createSupabaseBackend(sb) {
       if (init?.error && !authError) authError = init.error.message;
       const { data } = await sb.auth.getSession();
       const here = new URL(window.location.href);
+      // Login started here but came back without a code: Supabase sent the browser somewhere else
+      // (usually a Site URL / Redirect URL mismatch, e.g. a missing slash at the end).
+      const verifierKey = `sb-${new URL(url).hostname.split('.')[0]}-auth-token-code-verifier`;
+      if (!data.session && !here.searchParams.has('code') && localStorage.getItem(verifierKey)) {
+        localStorage.removeItem(verifierKey);
+        if (!authError) authError = `Discord login didn't come back with a login code. In Supabase → Authentication → URL Configuration, set Site URL to exactly ${window.location.origin + window.location.pathname} and add the same address under Redirect URLs.`;
+      }
       if (here.searchParams.has('code')) {
         // A code that was never exchanged: the login started in another browser or an old copy of the page.
         if (!data.session && !authError) authError = 'The login could not be finished in this browser. Press Log in again on this page.';
