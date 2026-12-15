@@ -56,7 +56,9 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
     const prev = await store.get(`track:${t.id}`);
     let rows;
     try {
-      rows = rankRows((await source.getLeaderboard(track, config)).filter(keep));
+      const all = await source.getLeaderboard(track, config);
+      rows = rankRows(all.filter(keep));
+      if (registry) log(`${track.name}: ${all.length} pilots on VelociDrone, ${rows.length} of them registered FRL pilots`);
     } catch (e) {
       failures++;
       log(`! ${track.name}: ${e.message}`);
