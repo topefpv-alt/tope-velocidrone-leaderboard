@@ -42,7 +42,8 @@ export function logoSrc(obj) {
 function createSupabaseBackend(sb) {
   const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
   const listeners = new Set();
-  sb.auth.onAuthStateChange(() => listeners.forEach((fn) => fn()));
+  // Never call Supabase inside this callback (it can deadlock the auth lock): run listeners afterwards.
+  sb.auth.onAuthStateChange(() => setTimeout(() => listeners.forEach((fn) => fn()), 0));
 
   return {
     demo: false,
@@ -60,7 +61,9 @@ function createSupabaseBackend(sb) {
       }
       const user = data.session?.user;
       if (!user) return null;
-      const profile = must(await sb.from('profiles').select('*').eq('id', user.id).maybeSingle());
+      const res = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      if (res.error) throw new Error(`You're signed in with Discord, but your league profile couldn't be loaded: ${res.error.message}`);
+      const profile = res.data;
       // No profile row (should not happen): treat as a pending account with no access.
       return { user, profile: profile || { id: user.id, display_name: 'Pilot', status: 'pending', roles: ['pilot'] } };
     },

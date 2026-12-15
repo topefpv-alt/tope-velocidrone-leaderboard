@@ -37,12 +37,12 @@ function Shell() {
   const invites = useAsync(() => (auth.approved ? api.invites() : []), [auth.approved, auth.profile?.team_id, pathname]);
   const myInvites = (invites.data || []).filter((i) => i.profile_id === auth.profile?.id).length;
   const [loginError, setLoginError] = useState(null);
-  useEffect(() => { if (!auth.loading) { const e = takeAuthError(); if (e) setLoginError(e); } }, [auth.loading]);
+  useEffect(() => { if (!auth.loading) { const e = takeAuthError() || auth.error; if (e) setLoginError(e); } }, [auth.loading, auth.error]);
   return (
     <>
       {loginError && (
         <div className="demo-bar" style={{ background: 'rgba(255,46,136,.18)', color: '#ffd1e4' }}>
-          Discord login failed: {loginError}
+          Login problem: {loginError}
           <button onClick={() => setLoginError(null)}>Close</button>
         </div>
       )}

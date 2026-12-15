@@ -7,13 +7,14 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [state, setState] = useState({ loading: true, session: null });
   const refresh = useCallback(async () => {
-    try { setState({ loading: false, session: await api.session() }); }
-    catch { setState({ loading: false, session: null }); }
+    try { setState({ loading: false, session: await api.session(), error: null }); }
+    catch (e) { console.error('[login]', e); setState({ loading: false, session: null, error: e?.message || String(e) }); }
   }, []);
   useEffect(() => { refresh(); return api.onAuthChange(refresh); }, [refresh]);
   const profile = state.session?.profile || null;
   const value = {
     loading: state.loading,
+    error: state.error || null,
     profile,
     signedIn: !!state.session,
     approved: profile?.status === 'approved',
