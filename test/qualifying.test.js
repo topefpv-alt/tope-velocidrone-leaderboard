@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickTimes, qualifyingState, runQualifying } from '../src/qualifying.js';
+import { pickTimes, qualifyingState, runQualifying, trackSpec } from '../src/qualifying.js';
 
 const win = { sync: true, opensAt: '2026-12-12T18:00:00Z', closesAt: '2026-12-12T20:00:00Z' };
 const rows = [
@@ -81,4 +81,12 @@ test('reuses leaderboards the update job already fetched', async () => {
   const source = { async getLeaderboard() { throw new Error('should not be called'); } };
   await runQualifying({ db, source, config: {}, now: '2026-12-12T19:00:00Z', rowsByTrack: new Map([[2207, rows]]), log: () => {} });
   assert.equal([...db.seeds.values()].filter((v) => v != null).length, 2);
+});
+
+test('custom tracks are read as user tracks', () => {
+  const known = [{ id: 41234, name: 'ER LEVEL 5 LAP', official: false }, { id: 2207, name: 'Split-S' }];
+  assert.equal(trackSpec({ settings: {} }, 41234, known).official, false);
+  assert.equal(trackSpec({ settings: {} }, 2207, known).official, undefined);
+  assert.equal(trackSpec({ settings: { trackOfficial: false }, trackName: 'My track' }, 999, known).official, false);
+  assert.equal(trackSpec({ settings: { trackOfficial: true } }, 41234, known).official, true);
 });

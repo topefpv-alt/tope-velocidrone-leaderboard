@@ -34,8 +34,12 @@ export default function AdminEvent() {
     const e = data.data.event;
     const q = e?.settings?.qualifying;
     const qForm = { sync: !!q?.sync, opensLocal: q?.opensAt ? toLocal(q.opensAt) : '', closesLocal: q?.closesAt ? toLocal(q.closesAt) : '' };
-    setForm(e ? { ...e, settings: settingsFor(e), startsLocal: toLocal(e.startsAt), q: qForm } : {
-      q: qForm,
+    const listed = (id) => data.data.tracks.some((t) => String(t.id) === String(id));
+    setForm(e ? {
+      ...e, settings: settingsFor(e), startsLocal: toLocal(e.startsAt), q: qForm,
+      trackOther: !!e.trackId && !listed(e.trackId), trackCustom: e.settings?.trackOfficial === false,
+    } : {
+      q: qForm, trackOther: false, trackCustom: true,
       name: '', description: '', format: 'bump_up', status: 'draft', teamEvent: false, trackId: data.data.tracks[0]?.id || '', trackName: data.data.tracks[0]?.name || '',
       settings: { ...FORMATS.bump_up.defaults }, startsLocal: toLocal(new Date(Date.now() + 3 * 864e5).setMinutes(0, 0, 0)),
     });
@@ -57,8 +61,11 @@ export default function AdminEvent() {
     const s = form.settings;
     if (form.format === 'bump_up' && Number(s.bumpCount) >= Number(s.bracketSize)) return setError('Bump-up count must be smaller than the bracket size.');
     if (form.format === 'single_elim' && Number(s.advanceCount) >= Number(s.heatSize)) return setError('Advance count must be smaller than the heat size.');
-    const track = tracks.find((t) => String(t.id) === String(form.trackId));
-    const numeric = Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'qualifying').map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
+    const track = form.trackOther ? null : tracks.find((t) => String(t.id) === String(form.trackId));
+    if (form.trackOther && !/^[1-9][0-9]{0,8}$/.test(String(form.trackId || '').trim())) return setError('Enter the VelociDrone track id (a number).');
+    const numeric = Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'qualifying' && k !== 'trackOfficial').map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
+    // Custom tracks need VelociDrone's "user track" flag when the times are read.
+    if (form.trackOther) numeric.trackOfficial = !form.trackCustom;
     let qualifyingStatus;
     if (form.q.sync) {
       if (!form.trackId) return setError('Pick the track for qualifying.');
@@ -73,7 +80,7 @@ export default function AdminEvent() {
     } else if (event?.settings?.qualifying) {
       qualifyingStatus = null;
     }
-    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: new Date(form.startsLocal).toISOString(), trackId: form.trackId ? Number(form.trackId) : null, trackName: track?.name || null, teamEvent: form.teamEvent, settings: numeric, ...(qualifyingStatus !== undefined ? { qualifyingStatus } : {}) };
+    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: new Date(form.startsLocal).toISOString(), trackId: form.trackId ? Number(String(form.trackId).trim()) : null, trackName: track?.name || (form.trackOther ? (form.trackName || '').trim().slice(0, 80) || null : null), teamEvent: form.teamEvent, settings: numeric, ...(qualifyingStatus !== undefined ? { qualifyingStatus } : {}) };
     try {
       if (!isNew && event.format !== form.format && Object.keys(event.results || {}).length && !confirm('Changing the format makes existing heat results meaningless. Continue?')) return;
       const savedEv = await api.saveEvent(payload);
@@ -112,11 +119,19 @@ export default function AdminEvent() {
             </select>
           </label>
           <label className="field">Track
-            <select value={form.trackId || ''} onChange={(e) => set('trackId', e.target.value)}>
+            <select value={form.trackOther ? 'other' : form.trackId || ''} onChange={(e) => (e.target.value === 'other'
+              ? setForm((f) => ({ ...f, trackOther: true, trackId: '', trackName: '' }))
+              : setForm((f) => ({ ...f, trackOther: false, trackId: e.target.value })))}>
               <option value="">No track</option>
               {tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              <option value="other">Another track (by VelociDrone id)…</option>
             </select>
           </label>
+          {form.trackOther && (<>
+            <label className="field">VelociDrone track id<input inputMode="numeric" value={form.trackId || ''} onChange={(e) => set('trackId', e.target.value.replace(/[^0-9]/g, ''))} placeholder="e.g. 41234" /><span className="hint">For custom tracks: the online id from the track's details in VelociDrone.</span></label>
+            <label className="field">Track name<input value={form.trackName || ''} maxLength={80} onChange={(e) => set('trackName', e.target.value)} placeholder="e.g. ER LEVEL 5 LAP" /></label>
+            <label className="row" style={{ cursor: 'pointer', alignSelf: 'end', paddingBottom: 10 }}><input type="checkbox" checked={!!form.trackCustom} onChange={(e) => set('trackCustom', e.target.checked)} /> Custom (user-made) track</label>
+          </>)}
           {SETTING_FIELDS[form.format].map(([k, label, min, max]) => (
             <label className="field" key={k}>{label}<input type="number" min={min} max={max} value={form.settings[k]} onChange={(e) => setSetting(k, e.target.value)} /></label>
           ))}

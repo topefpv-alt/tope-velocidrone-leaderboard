@@ -8,6 +8,15 @@
   "maxRows": 2000,
   "historyLimit": 5000,
   "tracks": [
-    { "find": "Split-S", "name": "Split-S", "mockId": 2207 }
+    { "find": "Split-S",
+      "name": "Split-S",
+      "mockId": 2207
+    },
+    {
+      "id": 41234,
+      "name": "ER LEVEL 5 LAP",
+      "official": false,
+      "mockId": 41234
+    }
   ]
 }

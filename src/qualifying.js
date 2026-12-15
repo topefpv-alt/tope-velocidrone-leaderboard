@@ -48,10 +48,26 @@ export function pickTimes(entries, rows, { opensAt, closesAt }) {
 }
 
 /**
+ * The track to ask VelociDrone for. A custom (user-made) track needs official: false, set either
+ * on the race (settings.trackOfficial) or in config/tracks.json.
+ */
+export function trackSpec(ev, trackId, knownTracks = []) {
+  const known = knownTracks.find((t) => Number(t.id) === trackId) || {};
+  const official = typeof ev.settings?.trackOfficial === 'boolean' ? ev.settings.trackOfficial : known.official;
+  return {
+    id: trackId,
+    name: ev.trackName || known.name || `Track ${trackId}`,
+    ...(official != null ? { official } : {}),
+    ...(known.raceMode ? { raceMode: known.raceMode } : {}),
+  };
+}
+
+/**
  * db: { qualifyingEvents(), setSeed(entryId, time), saveStatus(eventId, status) }
  * rowsByTrack: Map trackId -> rows already fetched by the update job this run.
+ * knownTracks: the leaderboard tracks from config/tracks.json, for their official flag and race mode.
  */
-export async function runQualifying({ db, source, config, now, rowsByTrack = new Map(), log = console.log }) {
+export async function runQualifying({ db, source, config, now, rowsByTrack = new Map(), knownTracks = [], log = console.log }) {
   const events = await db.qualifyingEvents();
   let extra = 0;
   let updated = 0;
@@ -66,7 +82,7 @@ export async function runQualifying({ db, source, config, now, rowsByTrack = new
       extra++;
       try {
         // Only rows changed since qualifying opened: fewer rows, same answer.
-        rows = await source.getLeaderboard({ id: trackId, name: ev.trackName || `Track ${trackId}` }, config, { createdAfter: ev.settings.qualifying.opensAt });
+        rows = await source.getLeaderboard(trackSpec(ev, trackId, knownTracks), config, { createdAfter: ev.settings.qualifying.opensAt });
         rowsByTrack.set(trackId, rows);
       } catch (e) {
         log(`Qualifying "${ev.name}": leaderboard failed (${e.message}), trying again next run.`);

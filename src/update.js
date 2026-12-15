@@ -96,7 +96,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   // Races with automatic qualifying: only while their window is open (plus one final read).
   let qualifying = null;
   if (raceDb) {
-    try { qualifying = await runQualifying({ db: raceDb, source, config, now, rowsByTrack, log }); } catch (e) { log(`! Qualifying sync: ${e.message}`); }
+    try { qualifying = await runQualifying({ db: raceDb, source, config, now, rowsByTrack, knownTracks: tracks, log }); } catch (e) { log(`! Qualifying sync: ${e.message}`); }
   }
 
   if (failures && failures === tracks.length) throw new Error('Every track failed to update.');
