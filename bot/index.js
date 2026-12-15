@@ -1,8 +1,13 @@
 // Interactive Discord bot: /leaderboard, /pilot, /recent, /records.
 // It reads the public leaderboard data from Supabase, so it never calls VelociDrone itself.
 // Env: DISCORD_BOT_TOKEN, DISCORD_CLIENT_ID, SUPABASE_URL, SUPABASE_ANON_KEY, SITE_URL,
-// optional DISCORD_GUILD_ID (instant command updates in one server).
-import { Client, EmbedBuilder, Events, GatewayIntentBits, REST, Routes, SlashCommandBuilder } from 'discord.js';
+// optional DISCORD_GUILD_ID (instant command updates, and the bot answers only in that server
+// and leaves any other server it is added to).
+// Safety: the bot only reads public data with the public key, needs no privileged intents,
+// works only inside servers (no DMs, no user installs), never pings anyone, and rate-limits each user.
+import {
+  ApplicationIntegrationType, Client, EmbedBuilder, Events, GatewayIntentBits, InteractionContextType, MessageFlags, REST, Routes, SlashCommandBuilder,
+} from 'discord.js';
 
 const { DISCORD_BOT_TOKEN, DISCORD_CLIENT_ID, DISCORD_GUILD_ID, SUPABASE_URL, SUPABASE_ANON_KEY } = process.env;
 const SITE_URL = (process.env.SITE_URL || '').replace(/\/+$/, '');
@@ -36,6 +41,25 @@ const GOLD = 0xf5b301;
 const BRAND = { name: 'Failsafe Racing League' };
 // Names come from VelociDrone and members: show them literally, never as Discord formatting or mentions.
 const md = (s) => String(s ?? '').replace(/[\\*_~`|>#\[\]()@<:-]/g, '\\$&');
+// Discord rejects embed descriptions over 4096 characters.
+const clip = (s, n = 4000) => (s.length > n ? s.slice(0, n) + '\n…' : s);
+
+// ---------- per-user rate limit: at most 5 commands in 30 seconds ----------
+const LIMIT = 5;
+const WINDOW_MS = 30_000;
+const recent = new Map();
+function rateLimited(userId) {
+  const now = Date.now();
+  const hits = (recent.get(userId) || []).filter((t) => now - t < WINDOW_MS);
+  if (hits.length >= LIMIT) { recent.set(userId, hits); return true; }
+  hits.push(now);
+  recent.set(userId, hits);
+  return false;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, hits] of recent) if (hits.every((t) => now - t >= WINDOW_MS)) recent.delete(id);
+}, 60_000).unref();
 
 function findTrack(meta, q) {
   const s = String(q).toLowerCase();
@@ -51,7 +75,11 @@ const commands = [
     .addStringOption((o) => o.setName('name').setDescription('Pilot name').setRequired(true).setAutocomplete(true)),
   new SlashCommandBuilder().setName('recent').setDescription('Latest personal bests and records'),
   new SlashCommandBuilder().setName('records').setDescription('Current record on every track'),
-].map((c) => c.toJSON());
+].map((c) => c
+  // Server installs only, usable only inside servers: no DMs, no group chats.
+  .setIntegrationTypes(ApplicationIntegrationType.GuildInstall)
+  .setContexts(InteractionContextType.Guild)
+  .toJSON());
 
 const handlers = {
   async leaderboard(i) {
@@ -62,16 +90,16 @@ const handlers = {
     const n = i.options.getInteger('count') ?? 10;
     const lines = rows.slice(0, n).map((r) => `\`${String(r.rank).padStart(2)}\` ${flag(r.country)}**${md(r.pilot)}** \`${fmt(r.time)}\`${r.rank > 1 ? ` ${delta(r.time - rows[0].time)}` : ''}`);
     return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setAuthor(BRAND).setTitle(track.name).setURL(`${SITE_URL}/#/tracks/${track.id}`)
-      .setDescription(lines.join('\n') || 'No times yet.').setFooter({ text: `${rows.length} pilots${track.scenery ? ' · ' + track.scenery : ''}` })] });
+      .setDescription(clip(lines.join('\n')) || 'No times yet.').setFooter({ text: `${rows.length} pilots${track.scenery ? ' · ' + track.scenery : ''}` })] });
   },
   async pilot(i) {
-    const q = i.options.getString('name', true).toLowerCase();
+    const q = i.options.getString('name', true).toLowerCase().slice(0, 100);
     const pilots = await getJson('pilots');
     const p = pilots.find((x) => x.name.toLowerCase() === q) || pilots.find((x) => x.name.toLowerCase().includes(q));
     if (!p) return i.editReply('No pilot by that name on the tracked leaderboards.');
-    const lines = p.tracks.sort((a, b) => a.rank - b.rank).map((t) => `**#${t.rank}**/${t.entries} ${t.trackName} \`${fmt(t.time)}\``);
-    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setAuthor(BRAND).setTitle(`${flag(p.country)}${p.name}`).setURL(`${SITE_URL}/#/pilots/${p.slug}`)
-      .setDescription(lines.join('\n')).addFields(
+    const lines = p.tracks.sort((a, b) => a.rank - b.rank).map((t) => `**#${t.rank}**/${t.entries} ${md(t.trackName)} \`${fmt(t.time)}\``);
+    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setAuthor(BRAND).setTitle(`${flag(p.country)}${p.name}`.slice(0, 256)).setURL(`${SITE_URL}/#/pilots/${p.slug}`)
+      .setDescription(clip(lines.join('\n')) || 'No ranked tracks.').addFields(
         { name: 'Overall', value: `#${p.overallRank}`, inline: true },
         { name: 'Score', value: String(p.score), inline: true },
         { name: 'Records', value: String(p.wins), inline: true })] });
@@ -81,20 +109,20 @@ const handlers = {
     const lines = history.slice(0, 10).map((e) => {
       const tag = e.record ? '🏆' : e.type === 'pb' ? '⚡' : '🛫';
       const extra = e.type === 'pb' ? ` (${delta(e.time - e.prevTime)}, #${e.rank})` : ` (#${e.rank})`;
-      return `${tag} ${flag(e.country)}**${md(e.pilot)}** ${e.trackName} \`${fmt(e.time)}\`${extra} ${ts(e.seenAt)}`;
+      return `${tag} ${flag(e.country)}**${md(e.pilot)}** ${md(e.trackName)} \`${fmt(e.time)}\`${extra} ${ts(e.seenAt)}`;
     });
-    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setAuthor(BRAND).setTitle('Latest results').setURL(`${SITE_URL}/#/history`).setDescription(lines.join('\n') || 'Nothing new yet.')] });
+    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setAuthor(BRAND).setTitle('Latest results').setURL(`${SITE_URL}/#/history`).setDescription(clip(lines.join('\n')) || 'Nothing new yet.')] });
   },
   async records(i) {
     const meta = await getJson('meta');
     const lines = meta.tracks.map((t) => (t.record ? `**${md(t.name)}** \`${fmt(t.record.time)}\` ${flag(t.record.country)}${md(t.record.pilot)}` : `**${md(t.name)}** no times yet`));
-    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setAuthor(BRAND).setTitle('Track records').setURL(SITE_URL).setDescription(lines.join('\n'))] });
+    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setAuthor(BRAND).setTitle('Track records').setURL(SITE_URL).setDescription(clip(lines.join('\n')) || 'No tracks yet.')] });
   },
 };
 
 async function autocomplete(i) {
   const focused = i.options.getFocused(true);
-  const q = String(focused.value).toLowerCase();
+  const q = String(focused.value).toLowerCase().slice(0, 100);
   let names = [];
   if (focused.name === 'track') names = (await getJson('meta')).tracks.map((t) => ({ name: t.name, value: String(t.id) }));
   if (focused.name === 'name') names = (await getJson('pilots')).map((p) => ({ name: p.name, value: p.name }));
@@ -108,10 +136,19 @@ console.log(`Registered ${commands.length} slash commands${DISCORD_GUILD_ID ? ' 
 
 // allowedMentions: never ping anyone, whatever a name contains.
 const client = new Client({ intents: [GatewayIntentBits.Guilds], allowedMentions: { parse: [] } });
+// With DISCORD_GUILD_ID set, the bot belongs to the league server only.
+const allowedGuild = (id) => !DISCORD_GUILD_ID || id === DISCORD_GUILD_ID;
+client.on(Events.GuildCreate, (g) => {
+  if (!allowedGuild(g.id)) { console.log(`Leaving server ${g.id}: not the league server.`); g.leave().catch(() => {}); }
+});
 client.on(Events.InteractionCreate, async (i) => {
   try {
+    if (!i.inGuild() || !allowedGuild(i.guildId)) return;
     if (i.isAutocomplete()) return await autocomplete(i);
     if (!i.isChatInputCommand() || !handlers[i.commandName]) return;
+    if (rateLimited(i.user.id)) {
+      return await i.reply({ content: 'Slow down a little: try again in half a minute.', flags: MessageFlags.Ephemeral });
+    }
     await i.deferReply();
     await handlers[i.commandName](i);
   } catch (err) {
@@ -122,6 +159,7 @@ client.on(Events.InteractionCreate, async (i) => {
 });
 client.once(Events.ClientReady, (c) => {
   console.log(`Logged in as ${c.user.tag}`);
+  for (const g of c.guilds.cache.values()) if (!allowedGuild(g.id)) g.leave().catch(() => {});
   c.user.setActivity('Failsafe Racing League');
 });
 client.login(DISCORD_BOT_TOKEN);

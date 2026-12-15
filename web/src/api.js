@@ -42,8 +42,14 @@ export function logoSrc(obj) {
 function createSupabaseBackend(sb) {
   const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
   const listeners = new Set();
+  let recovery = false; // arrived from a "reset password" email
+  const siteUrl = () => window.location.origin + window.location.pathname;
+  const OAUTH_FLAG = 'frl-discord-login-started';
   // Never call Supabase inside this callback (it can deadlock the auth lock): run listeners afterwards.
-  sb.auth.onAuthStateChange(() => setTimeout(() => listeners.forEach((fn) => fn()), 0));
+  sb.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') recovery = true;
+    setTimeout(() => listeners.forEach((fn) => fn()), 0);
+  });
 
   return {
     demo: false,
@@ -55,30 +61,43 @@ function createSupabaseBackend(sb) {
       const here = new URL(window.location.href);
       // Login started here but came back without a code: Supabase sent the browser somewhere else
       // (usually a Site URL / Redirect URL mismatch, e.g. a missing slash at the end).
-      const verifierKey = `sb-${new URL(url).hostname.split('.')[0]}-auth-token-code-verifier`;
-      if (!data.session && !here.searchParams.has('code') && localStorage.getItem(verifierKey)) {
-        localStorage.removeItem(verifierKey);
+      const startedDiscord = localStorage.getItem(OAUTH_FLAG);
+      localStorage.removeItem(OAUTH_FLAG);
+      if (!data.session && !here.searchParams.has('code') && startedDiscord && Date.now() - Number(startedDiscord) < 15 * 60e3) {
         if (!authError) authError = `Discord login didn't come back with a login code. In Supabase → Authentication → URL Configuration, set Site URL to exactly ${window.location.origin + window.location.pathname} and add the same address under Redirect URLs.`;
       }
       if (here.searchParams.has('code')) {
         // A code that was never exchanged: the login started in another browser or an old copy of the page.
-        if (!data.session && !authError) authError = 'The login could not be finished in this browser. Press Log in again on this page.';
+        if (!data.session && !authError) authError = 'The login could not be finished in this browser. If you just confirmed your email address, it is confirmed: log in with your email and password. Otherwise press Log in again on this page.';
         here.searchParams.delete('code');
         window.history.replaceState(window.history.state, '', here.toString());
       }
       const user = data.session?.user;
       if (!user) return null;
       const res = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
-      if (res.error) throw new Error(`You're signed in with Discord, but your league profile couldn't be loaded: ${res.error.message}`);
+      if (res.error) throw new Error(`You're signed in, but your league profile couldn't be loaded: ${res.error.message}`);
       const profile = res.data;
       // No profile row (should not happen): treat as a pending account with no access.
       return { user, profile: profile || { id: user.id, display_name: 'Pilot', status: 'pending', roles: ['pilot'] } };
     },
     onAuthChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     async signIn() {
-      const redirectTo = window.location.origin + window.location.pathname;
-      must(await sb.auth.signInWithOAuth({ provider: 'discord', options: { redirectTo } }));
+      localStorage.setItem(OAUTH_FLAG, String(Date.now()));
+      must(await sb.auth.signInWithOAuth({ provider: 'discord', options: { redirectTo: siteUrl() } }));
     },
+    // Email accounts: the address must be confirmed, then an admin approves (the database enforces both).
+    async signUpEmail({ email, password, displayName, captchaToken }) {
+      const data = must(await sb.auth.signUp({ email, password, options: { emailRedirectTo: siteUrl(), captchaToken, data: { display_name: displayName } } }));
+      return { needsConfirm: !data.session };
+    },
+    async signInEmail({ email, password, captchaToken }) {
+      must(await sb.auth.signInWithPassword({ email, password, options: { captchaToken } }));
+    },
+    async resetPassword({ email, captchaToken }) {
+      must(await sb.auth.resetPasswordForEmail(email, { redirectTo: siteUrl(), captchaToken }));
+    },
+    async setNewPassword(password) { must(await sb.auth.updateUser({ password })); recovery = false; listeners.forEach((fn) => fn()); },
+    recovery: () => recovery,
     async signOut() { await sb.auth.signOut(); },
 
     async siteData(key) {

@@ -46,10 +46,21 @@ You need: this repo, a free [Supabase](https://supabase.com) account, and a Disc
 ### 2. Discord login
 1. At [discord.com/developers/applications](https://discord.com/developers/applications) create an application (for example "Failsafe Racing League").
 2. **OAuth2**: copy the **Client ID** and **Client Secret**. Under **Redirects** add `https://<your-project>.supabase.co/auth/v1/callback`.
-3. In Supabase, **Authentication → Sign In / Providers → Discord**: turn it on and paste the Client ID and Secret. On the same page, turn **Email** off (the database blocks non-Discord accounts anyway, but there's no reason to leave it on).
+3. In Supabase, **Authentication → Sign In / Providers → Discord**: turn it on and paste the Client ID and Secret.
 4. In Supabase, **Authentication → URL Configuration**: set **Site URL** to `https://topefpv-alt.github.io/tope-velocidrone-leaderboard/` and add the same URL under **Redirect URLs**.
 
-### 3. GitHub settings
+### 3. Email and password login (optional)
+Pilots without Discord can make an account with email and password. They still need your approval, and they can never become admin automatically. The site only shows the email form once the human check (CAPTCHA) is set up, so bots can't mass-create accounts.
+
+1. **Human check**: at [dash.cloudflare.com](https://dash.cloudflare.com) → **Turnstile → Add widget**. Hostname `topefpv-alt.github.io`, mode **Managed**. Copy the **Site Key** and the **Secret Key**.
+2. Supabase **Authentication → Attack Protection**: turn on **CAPTCHA protection**, provider **Turnstile**, paste the **Secret Key**.
+3. Supabase **Authentication → Sign In / Providers → Email**: on, with **Confirm email** on. Set the minimum password length to **10** and require **lowercase, uppercase letters and digits**. (The site asks for the same.)
+4. Supabase **Authentication → Rate Limits**: the defaults are fine; lower *sign-ups and sign-ins* if you ever see abuse.
+5. GitHub variable `TURNSTILE_SITE_KEY` = the Site Key (below), then re-run **Deploy site**.
+
+Supabase's built-in mail sender only sends a handful of emails an hour. That's enough for a small league; if confirmation emails stop arriving, add your own SMTP under **Authentication → Emails → SMTP Settings**.
+
+### 4. GitHub settings
 In the repo, **Settings → Secrets and variables → Actions**:
 
 | Kind | Name | Value |
@@ -57,11 +68,12 @@ In the repo, **Settings → Secrets and variables → Actions**:
 | Variable | `SUPABASE_URL` | Project URL |
 | Variable | `SUPABASE_ANON_KEY` | anon public key (safe to be public) |
 | Secret | `SUPABASE_SERVICE_KEY` | service_role key (keep secret) |
+| Variable | `TURNSTILE_SITE_KEY` | optional: Turnstile Site Key, turns on email login |
 | Secret | `DISCORD_WEBHOOK_URL` | optional: channel webhook for PB posts |
 
 Then run **Actions → Deploy site → Run workflow** and **Actions → Update leaderboards → Run workflow**.
 
-### 4. Become admin
+### 5. Become admin
 Open the site and log in with Discord **first**. The first account ever created becomes admin automatically. Everyone after that waits as "pending" until you approve them under **Admin → Members**. You can make other members admins there too.
 
 ## Security
@@ -70,10 +82,11 @@ What protects the site:
 
 - **The database enforces every rule**, not the website. Supabase row level security: anyone can read the leaderboards, published races, teams and approved members' public profiles (draft races and Discord account names stay hidden); only race managers and admins can create or change races and results; only admins can change teams, approvals and roles. A member can only edit their own name, VelociDrone name, country and team, and sign themselves up (under their own name) for open races. Only the GitHub Actions job, with the service key, can write leaderboard data.
 - **Teams**: pilots can't put themselves in a team; they join by accepting an invite. Managers can only invite to, remove from and sign up pilots of their own team, and only while a race is open for sign-ups.
-- **Approval**: only Discord accounts count. Accounts made any other way start blocked and can never become admin. Nobody can approve themselves or change their own roles, and an admin can't remove their own admin access by accident.
+- **Approval**: every new account waits as "pending" until an admin approves it. Email accounts only appear once their email address is confirmed, and can never become admin by themselves; only the very first Discord account does. Accounts from any other login method start blocked. Nobody can approve themselves or change their own roles, and an admin can't remove their own admin access by accident.
 - **No secrets in the website or the repo.** The Supabase anon key in the site is meant to be public; it can only do what the rules above allow. The service key, Discord webhook and VelociDrone token live in GitHub Actions secrets.
-- **No script injection**: React escapes all text, and the site has a Content Security Policy that only allows its own scripts. Avatars can only load from Discord's CDN.
-- **Discord**: names are shown literally, so nobody can sneak `@everyone` pings or formatting into posts.
+- **No script injection**: React escapes all text, and the site has a Content Security Policy that only allows its own scripts (plus Cloudflare's human check), and it refuses to run inside another site's frame. Avatars can only load from Discord's CDN.
+- **Bots and password guessing**: email sign-up, login and password reset need a Cloudflare Turnstile human check, which Supabase verifies on its side (a bot can't skip it by calling the API directly). Supabase also rate-limits logins and sign-ups per IP. Passwords need 10+ characters with upper and lower case and a digit, and a wrong email and a wrong password get the same answer, so nobody can find out who has an account.
+- **Discord**: names are shown literally, so nobody can sneak `@everyone` pings or formatting into posts. The bot only reads public data, works only inside servers (no DMs), answers each person at most 5 times in 30 seconds, and with `DISCORD_GUILD_ID` set it leaves any other server it's added to.
 
 What you should do:
 
@@ -103,13 +116,13 @@ Switching source starts the history fresh. Nothing scrapes velocidrone.com; its 
 
 New PBs and records already go to Discord through the webhook. The bot in `bot/` adds `/leaderboard`, `/pilot`, `/recent` and `/records`. It needs an always-on machine (home PC, Raspberry Pi or a small cloud host; a Dockerfile is included).
 
-1. In your Discord application: **Bot → Reset Token** (`DISCORD_BOT_TOKEN`). The Application ID is `DISCORD_CLIENT_ID`.
-2. **OAuth2 → URL Generator**: scopes `bot` and `applications.commands`. Open the URL to add it to your server.
+1. In your Discord application: **Bot → Reset Token** (`DISCORD_BOT_TOKEN`). The Application ID is `DISCORD_CLIENT_ID`. On the same **Bot** page turn **Public Bot** off (only you can add it to servers) and leave all three *Privileged Gateway Intents* off; the bot needs none.
+2. **OAuth2 → URL Generator**: scopes `bot` and `applications.commands`, and no bot permissions beyond the defaults (it only answers commands). Open the URL to add it to your server. Copy your server's ID (Discord **Settings → Advanced → Developer Mode**, then right-click the server → **Copy Server ID**) as `DISCORD_GUILD_ID`.
 3. Run it:
 
 ```sh
 cd bot && npm ci
-DISCORD_BOT_TOKEN=... DISCORD_CLIENT_ID=... SUPABASE_URL=... SUPABASE_ANON_KEY=... \
+DISCORD_BOT_TOKEN=... DISCORD_CLIENT_ID=... DISCORD_GUILD_ID=... SUPABASE_URL=... SUPABASE_ANON_KEY=... \
 SITE_URL=https://topefpv-alt.github.io/tope-velocidrone-leaderboard npm start
 ```
 

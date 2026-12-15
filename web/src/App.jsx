@@ -17,7 +17,7 @@ import Teams from './pages/Teams.jsx';
 import Profile from './pages/Profile.jsx';
 import Admin from './pages/Admin.jsx';
 import AdminEvent from './pages/AdminEvent.jsx';
-import Login from './pages/Login.jsx';
+import Login, { NewPassword } from './pages/Login.jsx';
 import Pilot from './pages/Pilot.jsx';
 import { useAsync } from './lib.js';
 import { Gate } from './components/Gate.jsx';
@@ -40,6 +40,7 @@ function Shell() {
   useEffect(() => { if (!auth.loading) { const e = takeAuthError() || auth.error; if (e) setLoginError(e); } }, [auth.loading, auth.error]);
   return (
     <>
+      {auth.recovery && <NewPassword />}
       {loginError && (
         <div className="demo-bar" style={{ background: 'rgba(255,46,136,.18)', color: '#ffd1e4' }}>
           Login problem: {loginError}
