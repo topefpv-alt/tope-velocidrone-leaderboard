@@ -6,11 +6,12 @@ import { createClient } from '@supabase/supabase-js';
 import { createDemoBackend } from './demo.js';
 import { LOGO_TYPES, checkLogo } from './logo.js';
 
-const url = import.meta.env.VITE_SUPABASE_URL;
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// The project URL may be pasted with "/rest/v1/" on the end: supabase-js needs the bare project URL.
+const url = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '').replace(/\/(rest|auth|storage)\/v1$/, '').replace(/\/+$/, '');
+const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
 export const DEMO = !(url && anonKey);
 
-export const api = DEMO ? createDemoBackend() : createSupabaseBackend(createClient(url, anonKey));
+export const api = DEMO ? createDemoBackend() : createSupabaseBackend(createClient(url, anonKey, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } }));
 
 // Team logos: small PNG/JPEG/WebP files in the public "team-logos" bucket (demo: data URLs).
 export { LOGO_TYPES, checkLogo };

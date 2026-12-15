@@ -8,6 +8,8 @@
 // The job keeps its own progress in events.qualifying_status = { lastSyncAt, matched, done, doneAt },
 // so it never overwrites a race manager's edits.
 
+import { projectUrl, restHeaders } from './supabase-rest.js';
+
 const MAX_EXTRA_TRACKS = 5; // tracks outside config/tracks.json fetched per run
 
 /** waiting | open | closing (closed, final read still due) | done | off */
@@ -90,8 +92,8 @@ export async function runQualifying({ db, source, config, now, rowsByTrack = new
 
 /** Race data in Supabase, through the REST API with the service key (GitHub Actions only). */
 export function supabaseRaceDb(url, key, fetchImpl = fetch) {
-  const base = `${url.replace(/\/+$/, '')}/rest/v1`;
-  const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+  const base = `${projectUrl(url)}/rest/v1`;
+  const headers = { ...restHeaders(key), 'Content-Type': 'application/json' };
   async function call(path, init = {}, what = path) {
     const res = await fetchImpl(`${base}/${path}`, { ...init, headers: { ...headers, ...(init.headers || {}) } });
     if (!res.ok) throw new Error(`Supabase ${what}: HTTP ${res.status} ${await res.text().catch(() => '')}`);

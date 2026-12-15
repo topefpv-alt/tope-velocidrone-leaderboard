@@ -146,3 +146,15 @@ test('only registered pilots are kept, and a newly registered pilot is not news'
   assert.ok(!history.some((e) => e.pilot === b && e.type === 'new'), 'registering is not a new result');
   assert.equal((await store.get('meta')).registeredOnly, true);
 });
+
+test('Supabase URL and key are accepted however they were pasted', async () => {
+  const { projectUrl, restHeaders } = await import('../src/supabase-rest.js');
+  for (const u of ['https://abc.supabase.co', 'https://abc.supabase.co/', 'https://abc.supabase.co/rest/v1/', ' https://abc.supabase.co/rest/v1 ']) assert.equal(projectUrl(u), 'https://abc.supabase.co');
+  assert.deepEqual(restHeaders('sb_secret_x'), { apikey: 'sb_secret_x' });
+  assert.deepEqual(restHeaders('eyJhbGci'), { apikey: 'eyJhbGci', Authorization: 'Bearer eyJhbGci' });
+  let seen;
+  const store = supabaseStore('https://abc.supabase.co/rest/v1/', 'sb_secret_x', async (url, opts) => { seen = { url, opts }; return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }); });
+  await store.get('meta');
+  assert.equal(seen.url, 'https://abc.supabase.co/rest/v1/site_data?key=eq.meta&select=value');
+  assert.equal(seen.opts.headers.Authorization, undefined);
+});

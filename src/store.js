@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, readJson, writeJson } from './util.js';
+import { projectUrl, restHeaders } from './supabase-rest.js';
 
 export function createStore(env = process.env, { dataDir = DATA_DIR, fetchImpl = fetch } = {}) {
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY) return supabaseStore(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY, fetchImpl);
@@ -23,8 +24,8 @@ export function fileStore(dir) {
 }
 
 export function supabaseStore(url, key, fetchImpl = fetch) {
-  const base = `${url.replace(/\/+$/, '')}/rest/v1/site_data`;
-  const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+  const base = `${projectUrl(url)}/rest/v1/site_data`;
+  const headers = { ...restHeaders(key), 'Content-Type': 'application/json' };
   async function check(res, what) {
     if (!res.ok) throw new Error(`Supabase ${what}: HTTP ${res.status} ${await res.text().catch(() => '')}`);
     return res;

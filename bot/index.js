@@ -16,8 +16,11 @@ const cache = new Map();
 async function getJson(key) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 120_000) return hit.value;
-  const url = `${SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/site_data?key=eq.${encodeURIComponent(key)}&select=value`;
-  const res = await fetch(url, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` } });
+  const base = SUPABASE_URL.trim().replace(/\/+$/, '').replace(/\/(rest|auth|storage)\/v1$/, '');
+  const url = `${base}/rest/v1/site_data?key=eq.${encodeURIComponent(key)}&select=value`;
+  const k = SUPABASE_ANON_KEY.trim();
+  // New publishable keys (sb_...) go on the apikey header only; legacy JWT keys on both.
+  const res = await fetch(url, { headers: k.startsWith('sb_') ? { apikey: k } : { apikey: k, Authorization: `Bearer ${k}` } });
   if (!res.ok) throw new Error(`Couldn't load ${key} (HTTP ${res.status})`);
   const rows = await res.json();
   if (!rows.length) throw new Error(`No ${key} data yet`);
