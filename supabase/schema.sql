@@ -51,6 +51,9 @@ create table if not exists public.member_private (
   discord_name text,
   created_at timestamptz not null default now()
 );
+-- How the member signs in, and their email for email accounts (admins only).
+alter table public.member_private add column if not exists provider text;
+alter table public.member_private add column if not exists email text;
 do $$ begin
   if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'discord_name') then
     execute 'insert into public.member_private (id, discord_name) select id, discord_name from public.profiles on conflict (id) do nothing';
@@ -141,30 +144,66 @@ language plpgsql security definer set search_path = public as $$
 declare
   meta jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
   is_discord boolean := coalesce(new.raw_app_meta_data->>'provider', '') = 'discord';
-  name text := coalesce(meta->'custom_claims'->>'global_name', meta->>'full_name', meta->>'name', meta->>'user_name', 'Pilot');
+  provider text := coalesce(new.raw_app_meta_data->>'provider', '');
+  is_email boolean := provider = 'email';
+  name text := case when is_discord
+    then coalesce(meta->'custom_claims'->>'global_name', meta->>'full_name', meta->>'name', meta->>'user_name', 'Pilot')
+    else coalesce(meta->>'display_name', split_part(coalesce(new.email, ''), '@', 1), 'Pilot') end;
   avatar text := meta->>'avatar_url';
   first_admin boolean;
 begin
+  -- Email accounts get a profile only once the address is confirmed (no junk from unconfirmed sign-ups).
+  if tg_op = 'UPDATE' and (old.email_confirmed_at is not null or new.email_confirmed_at is null) then return new; end if;
+  if is_email and new.email_confirmed_at is null then return new; end if;
   perform pg_advisory_xact_lock(424242); -- two simultaneous first logins can't both become admin
   first_admin := is_discord and not exists (select 1 from public.profiles where 'admin' = any (roles));
-  if avatar is not null and avatar !~ '^https://cdn\.discordapp\.com/' then avatar := null; end if;
+  if not is_discord or (avatar is not null and avatar !~ '^https://cdn\.discordapp\.com/') then avatar := null; end if;
+  -- Keep names plain: no control characters, no leading @ (no fake mentions).
+  name := regexp_replace(regexp_replace(coalesce(name, ''), '[[:cntrl:]]', '', 'g'), '^@+', '');
   insert into public.profiles (id, display_name, avatar_url, roles, status)
   values (
     new.id,
     left(coalesce(nullif(trim(name), ''), 'Pilot'), 40),
     avatar,
     case when first_admin then '{pilot,admin}'::text[] else '{pilot}'::text[] end,
-    case when first_admin then 'approved' when is_discord then 'pending' else 'blocked' end
+    -- Discord and email accounts wait for an admin; any other kind of account is blocked.
+    -- Only the very first Discord account becomes admin automatically.
+    case when first_admin then 'approved' when is_discord or is_email then 'pending' else 'blocked' end
   )
   on conflict (id) do nothing;
-  insert into public.member_private (id, discord_name)
-  values (new.id, left(coalesce(meta->>'name', meta->>'user_name'), 60))
+  insert into public.member_private (id, discord_name, provider, email)
+  values (new.id, case when is_discord then left(coalesce(meta->>'name', meta->>'user_name'), 60) end, provider, case when is_email then new.email end)
   on conflict (id) do nothing;
   return new;
 end;
 $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+-- Accounts that logged in before this script ran have no profile yet: add them now
+-- (the earliest Discord account becomes admin if there is no admin).
+do $backfill$
+declare first_discord uuid;
+begin
+  select u.id into first_discord from auth.users u where u.raw_app_meta_data->>'provider' = 'discord' order by u.created_at limit 1;
+  insert into public.profiles (id, display_name, avatar_url, roles, status)
+  select u.id,
+         left(coalesce(nullif(trim(coalesce(u.raw_user_meta_data->'custom_claims'->>'global_name', u.raw_user_meta_data->>'full_name', u.raw_user_meta_data->>'name')), ''), 'Pilot'), 40),
+         case when u.raw_user_meta_data->>'avatar_url' ~ '^https://cdn\.discordapp\.com/' then u.raw_user_meta_data->>'avatar_url' end,
+         case when u.id = first_discord and not exists (select 1 from public.profiles where 'admin' = any (roles)) then '{pilot,admin}'::text[] else '{pilot}'::text[] end,
+         case when u.id = first_discord and not exists (select 1 from public.profiles where 'admin' = any (roles)) then 'approved' else 'pending' end
+  from auth.users u
+  where not exists (select 1 from public.profiles p where p.id = u.id)
+    and (u.raw_app_meta_data->>'provider' = 'discord' or (u.raw_app_meta_data->>'provider' = 'email' and u.email_confirmed_at is not null));
+  insert into public.member_private (id, discord_name, provider, email)
+  select u.id, case when u.raw_app_meta_data->>'provider' = 'discord' then left(u.raw_user_meta_data->>'name', 60) end,
+         u.raw_app_meta_data->>'provider', case when u.raw_app_meta_data->>'provider' = 'email' then u.email end
+  from auth.users u join public.profiles p on p.id = u.id
+  on conflict (id) do update set provider = excluded.provider, email = coalesce(public.member_private.email, excluded.email);
+end
+$backfill$;
+drop trigger if exists on_auth_user_confirmed on auth.users;
+create trigger on_auth_user_confirmed after update of email_confirmed_at on auth.users
   for each row execute function public.handle_new_user();
 
 -- Profile changes: roles and approval only by admins; team only via invites,
@@ -478,3 +517,23 @@ revoke execute on function public.respond_team_invite(uuid, boolean), public.can
 grant execute on function public.respond_team_invite(uuid, boolean), public.cancel_team_invite(uuid), public.remove_from_team(uuid) to authenticated;
 revoke execute on function public.hand_over_team_manager(uuid), public.review_team_request(uuid, boolean), public.cancel_team_request(uuid), public.set_team_logo(uuid, text), public.can_upload_logo(text) from public, anon;
 grant execute on function public.hand_over_team_manager(uuid), public.review_team_request(uuid, boolean), public.cancel_team_request(uuid), public.set_team_logo(uuid, text), public.can_upload_logo(text) to authenticated;
+
+-- ---------------------------------------------------------------- table access
+-- Newer Supabase projects don't grant table access to the API roles automatically.
+-- Grants say which kind of statement a role may run at all; the row level security
+-- policies above decide which rows. Nothing here widens what the policies allow.
+grant usage on schema public to anon, authenticated, service_role;
+revoke all on public.teams, public.profiles, public.member_private, public.events, public.event_pilots,
+  public.team_invites, public.team_requests, public.site_data from anon, authenticated;
+-- Visitors: read only.
+grant select on public.teams, public.profiles, public.events, public.event_pilots, public.site_data to anon;
+-- Logged-in members: read, plus the writes their policies allow.
+grant select on public.teams, public.profiles, public.member_private, public.events, public.event_pilots,
+  public.team_invites, public.team_requests, public.site_data to authenticated;
+grant update on public.profiles to authenticated;
+grant insert, update, delete on public.teams, public.events, public.event_pilots to authenticated;
+grant insert on public.team_invites, public.team_requests to authenticated;
+-- The GitHub Actions jobs (secret key) bypass row level security by design.
+grant all on all tables in schema public to service_role;
+-- Policy helpers are called while checking rows, for every role.
+grant execute on function public.has_role(text), public.is_admin(), public.is_approved(), public.can_run_races(), public.is_manager_of(uuid) to anon, authenticated, service_role;
