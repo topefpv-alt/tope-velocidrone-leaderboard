@@ -30,6 +30,7 @@ const delta = (s) => (s >= 0 ? '+' : '−') + Math.abs(s).toFixed(3);
 const flag = (c) => (c && /^[A-Za-z]{2}$/.test(c) ? String.fromCodePoint(...c.toUpperCase().split('').map((x) => 0x1f1e6 + x.charCodeAt(0) - 65)) + ' ' : '');
 const ts = (iso) => (iso ? `<t:${Math.floor(Date.parse(iso) / 1000)}:R>` : '');
 const GOLD = 0xf5b301;
+const BRAND = { name: 'Failsafe Racing League' };
 // Names come from VelociDrone and members: show them literally, never as Discord formatting or mentions.
 const md = (s) => String(s ?? '').replace(/[\\*_~`|>#\[\]()@<:-]/g, '\\$&');
 
@@ -57,7 +58,7 @@ const handlers = {
     const { rows } = await getJson(`track:${track.id}`);
     const n = i.options.getInteger('count') ?? 10;
     const lines = rows.slice(0, n).map((r) => `\`${String(r.rank).padStart(2)}\` ${flag(r.country)}**${md(r.pilot)}** \`${fmt(r.time)}\`${r.rank > 1 ? ` ${delta(r.time - rows[0].time)}` : ''}`);
-    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle(track.name).setURL(`${SITE_URL}/#/tracks/${track.id}`)
+    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setAuthor(BRAND).setTitle(track.name).setURL(`${SITE_URL}/#/tracks/${track.id}`)
       .setDescription(lines.join('\n') || 'No times yet.').setFooter({ text: `${rows.length} pilots${track.scenery ? ' · ' + track.scenery : ''}` })] });
   },
   async pilot(i) {
@@ -66,7 +67,7 @@ const handlers = {
     const p = pilots.find((x) => x.name.toLowerCase() === q) || pilots.find((x) => x.name.toLowerCase().includes(q));
     if (!p) return i.editReply('No pilot by that name on the tracked leaderboards.');
     const lines = p.tracks.sort((a, b) => a.rank - b.rank).map((t) => `**#${t.rank}**/${t.entries} ${t.trackName} \`${fmt(t.time)}\``);
-    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle(`${flag(p.country)}${p.name}`).setURL(`${SITE_URL}/#/pilots/${p.slug}`)
+    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setAuthor(BRAND).setTitle(`${flag(p.country)}${p.name}`).setURL(`${SITE_URL}/#/pilots/${p.slug}`)
       .setDescription(lines.join('\n')).addFields(
         { name: 'Overall', value: `#${p.overallRank}`, inline: true },
         { name: 'Score', value: String(p.score), inline: true },
@@ -79,12 +80,12 @@ const handlers = {
       const extra = e.type === 'pb' ? ` (${delta(e.time - e.prevTime)}, #${e.rank})` : ` (#${e.rank})`;
       return `${tag} ${flag(e.country)}**${md(e.pilot)}** ${e.trackName} \`${fmt(e.time)}\`${extra} ${ts(e.seenAt)}`;
     });
-    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle('Latest results').setURL(`${SITE_URL}/#/history`).setDescription(lines.join('\n') || 'Nothing new yet.')] });
+    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setAuthor(BRAND).setTitle('Latest results').setURL(`${SITE_URL}/#/history`).setDescription(lines.join('\n') || 'Nothing new yet.')] });
   },
   async records(i) {
     const meta = await getJson('meta');
     const lines = meta.tracks.map((t) => (t.record ? `**${md(t.name)}** \`${fmt(t.record.time)}\` ${flag(t.record.country)}${md(t.record.pilot)}` : `**${md(t.name)}** no times yet`));
-    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setTitle('Track records').setURL(SITE_URL).setDescription(lines.join('\n'))] });
+    return i.editReply({ embeds: [new EmbedBuilder().setColor(GOLD).setAuthor(BRAND).setTitle('Track records').setURL(SITE_URL).setDescription(lines.join('\n'))] });
   },
 };
 
@@ -116,5 +117,8 @@ client.on(Events.InteractionCreate, async (i) => {
     if (i.deferred || i.replied) await i.editReply(msg).catch(() => {});
   }
 });
-client.once(Events.ClientReady, (c) => console.log(`Logged in as ${c.user.tag}`));
+client.once(Events.ClientReady, (c) => {
+  console.log(`Logged in as ${c.user.tag}`);
+  c.user.setActivity('Failsafe Racing League');
+});
 client.login(DISCORD_BOT_TOKEN);

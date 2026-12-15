@@ -45,7 +45,7 @@ function Shell() {
       )}
       <header className="top">
         <div className="wrap">
-          <Link to="/" className="brand"><span className="brand-mark" /><span>VelociDrone<small>Racing League</small></span></Link>
+          <Link to="/" className="brand"><span className="brand-mark" /><span>Failsafe<small>Racing League</small></span></Link>
           <nav className="nav">
             <NavLink to="/tracks">Leaderboards</NavLink>
             <NavLink to="/pilots">Pilots</NavLink>
@@ -91,7 +91,7 @@ function Shell() {
       </main>
       <footer className="foot">
         <div className="wrap">
-          <span>VelociDrone Racing League</span>
+          <span>Failsafe Racing League · FRL</span>
           <span>Leaderboard data from VelociDrone</span>
           <span>Not affiliated with VelociDrone or Bat Cave Games</span>
         </div>

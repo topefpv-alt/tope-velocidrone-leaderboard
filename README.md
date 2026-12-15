@@ -1,6 +1,6 @@
-# VelociDrone Racing League
+# Failsafe Racing League (FRL)
 
-A website for VelociDrone pilots with:
+The website and Discord bot of the Failsafe Racing League, for VelociDrone pilots:
 
 - **Public leaderboards** (no login): lap records for each track, pilot rankings and a history of every new PB and record. They refresh every 10 minutes.
 - **League racing**: races in four formats, live brackets, standings, team scoring, a pilot rating and a schedule. Anyone can read all of it without logging in. Taking part (signing up, joining a team) needs a Discord login and admin approval. Only the Admin/Manage pages are locked to visitors.
@@ -44,7 +44,7 @@ You need: this repo, a free [Supabase](https://supabase.com) account, and a Disc
 3. **Project Settings → API**: note the **Project URL**, the **anon public** key and the **service_role** key.
 
 ### 2. Discord login
-1. At [discord.com/developers/applications](https://discord.com/developers/applications) create an application (for example "VelociDrone League").
+1. At [discord.com/developers/applications](https://discord.com/developers/applications) create an application (for example "Failsafe Racing League").
 2. **OAuth2**: copy the **Client ID** and **Client Secret**. Under **Redirects** add `https://<your-project>.supabase.co/auth/v1/callback`.
 3. In Supabase, **Authentication → Sign In / Providers → Discord**: turn it on and paste the Client ID and Secret. On the same page, turn **Email** off (the database blocks non-Discord accounts anyway, but there's no reason to leave it on).
 4. In Supabase, **Authentication → URL Configuration**: set **Site URL** to `https://topefpv-alt.github.io/tope-velocidrone-leaderboard/` and add the same URL under **Redirect URLs**.

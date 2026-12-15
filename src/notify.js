@@ -64,7 +64,7 @@ export async function runNotify({ env = process.env, store = createStore(env), f
   const important = [...queue].sort((a, b) => Number(b.record) - Number(a.record) || String(a.seenAt).localeCompare(String(b.seenAt)));
   const toPost = important.slice(0, MAX_PER_RUN);
   const embeds = toPost.map((e) => eventToEmbed(e, siteUrl));
-  const username = env.DISCORD_USERNAME || 'VelociDrone Leaderboard';
+  const username = env.DISCORD_USERNAME || 'Failsafe Racing League';
 
   for (let i = 0; i < embeds.length; i += 10) {
     await postWebhook(url, { username, embeds: embeds.slice(i, i + 10), allowed_mentions: { parse: [] } }, fetchImpl);

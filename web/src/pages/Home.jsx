@@ -23,7 +23,7 @@ export default function Home() {
     <>
       <section className="hero">
         <div className="hero-rings"><span /><span /><span /></div>
-        <div className="kicker">● Live timing · VelociDrone</div>
+        <div className="kicker">● FRL · Live VelociDrone timing</div>
         <h1><span className="grad-text">Fly faster.</span><span className="line2">Climb the board.</span></h1>
         <p className="lead">Lap records, personal bests and league races. Leaderboards refresh every 10 minutes, and members race in bump-up brackets, eliminations, points series and team battles.</p>
         <div className="stats">
