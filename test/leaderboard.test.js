@@ -8,6 +8,7 @@ import { normalizeRow, parseLapTime, createVelocidroneSource, findTrack } from '
 import { resolveTracks } from '../src/update.js';
 import { formatTime } from '../src/util.js';
 import { runUpdate } from '../src/update.js';
+import { createSource } from '../src/sources/index.js';
 import { fileStore, supabaseStore } from '../src/store.js';
 import { runNotify, eventToEmbed } from '../src/notify.js';
 
@@ -125,4 +126,23 @@ test('tracks can be named in the config and are looked up in the official list',
   assert.deepEqual(r.map((t) => [t.id, t.name]), [[11, 'Split S'], [99, 'By id']]);
   assert.match(logs.join(' '), /No official track called "Nope"/);
   assert.deepEqual(resolveTracks([{ find: 'Split-S', name: 'Split-S', mockId: 2207 }], new Map(), 'mock').map((t) => t.id), [2207]);
+});
+
+test('only registered pilots are kept, and a newly registered pilot is not news', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vdlb-reg-'));
+  const store = fileStore(dir);
+  const config = { simVersion: '1.16', raceMode: 6, tracks: [{ id: 1001, name: 'A' }] };
+  const env = (t) => ({ VD_SOURCE: 'mock', MOCK_NOW: t });
+  const first = (await createSource(env('2026-12-10T00:00:00Z')).getLeaderboard({ id: 1001 }, config)).map((r) => r.pilot);
+  const [a, b] = first;
+  await runUpdate({ env: env('2026-12-10T00:00:00Z'), config, store, raceDb: null, registry: new Set([a.toLowerCase()]), log: () => {} });
+  let board = await store.get('track:1001');
+  assert.deepEqual(board.rows.map((r) => r.pilot), [a]);
+  assert.equal(board.rows[0].rank, 1);
+  await runUpdate({ env: env('2026-12-10T00:10:00Z'), config, store, raceDb: null, registry: new Set([a.toLowerCase(), b.toLowerCase()]), log: () => {} });
+  board = await store.get('track:1001');
+  assert.equal(board.rows.length, 2);
+  const history = await store.get('history', []);
+  assert.ok(!history.some((e) => e.pilot === b && e.type === 'new'), 'registering is not a new result');
+  assert.equal((await store.get('meta')).registeredOnly, true);
 });

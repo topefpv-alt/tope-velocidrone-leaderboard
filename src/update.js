@@ -8,7 +8,7 @@ import { derivePilots } from './derive.js';
 import { runQualifying, supabaseRaceDb } from './qualifying.js';
 import { findTrack } from './sources/velocidrone.js';
 
-export async function runUpdate({ env = process.env, config = loadConfig(), store = createStore(env), raceDb = defaultRaceDb(env), log = console.log } = {}) {
+export async function runUpdate({ env = process.env, config = loadConfig(), store = createStore(env), raceDb = defaultRaceDb(env), registry, log = console.log } = {}) {
   const source = createSource(env);
   const now = env.MOCK_NOW && source.name === 'mock' ? new Date(env.MOCK_NOW).toISOString() : new Date().toISOString();
   let meta = await store.get('meta');
@@ -35,6 +35,10 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
     }
   }
   const tracks = resolveTracks(config.tracks, trackInfo, source.name, log);
+
+  // Only registered league pilots (approved members, by VelociDrone name) are kept.
+  if (registry === undefined) registry = raceDb ? await raceDb.registeredNames() : null;
+  const keep = registry ? (r) => registry.has(normName(r.pilot)) : () => true;
   if (!tracks.length) throw new Error('No leaderboard tracks to update: check config/tracks.json.');
 
   const history = (await store.get('history', [])) || [];
@@ -52,14 +56,17 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
     const prev = await store.get(`track:${t.id}`);
     let rows;
     try {
-      rows = rankRows(await source.getLeaderboard(track, config));
+      rows = rankRows((await source.getLeaderboard(track, config)).filter(keep));
     } catch (e) {
       failures++;
       log(`! ${track.name}: ${e.message}`);
       if (prev) boards.push({ track: prev.summary, rows: prev.rows });
       continue;
     }
-    const events = diffLeaderboards(prev?.rows ?? null, rows, track, now).filter((e) => !seen.has(e.id));
+    // A pilot who just registered shows up with an old time: that's not news.
+    const since = prev?.summary?.updatedAt;
+    const events = diffLeaderboards(prev?.rows ?? null, rows, track, now)
+      .filter((e) => !seen.has(e.id) && !(e.type === 'new' && since && e.at && e.at < since));
     for (const e of events) seen.add(e.id);
     history.unshift(...events);
     queue.push(...events);
@@ -83,7 +90,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   writes.history = history;
   writes['notify-queue'] = queue.slice(-500);
   writes.pilots = derivePilots(boards);
-  writes.meta = { source: source.name, updatedAt: now, raceModeLabel: config.raceModeLabel, simVersion: config.simVersion, tracks: boards.map((b) => b.track) };
+  writes.meta = { registeredOnly: !!registry, source: source.name, updatedAt: now, raceModeLabel: config.raceModeLabel, simVersion: config.simVersion, tracks: boards.map((b) => b.track) };
   await store.setMany(writes);
 
   // Races with automatic qualifying: only while their window is open (plus one final read).
@@ -115,6 +122,8 @@ export function resolveTracks(list, catalog, sourceName, log = () => {}) {
   }
   return out;
 }
+
+export const normName = (s) => String(s ?? '').trim().toLowerCase();
 
 function defaultRaceDb(env) {
   return env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY ? supabaseRaceDb(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY) : null;

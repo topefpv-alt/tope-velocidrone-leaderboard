@@ -28,7 +28,8 @@ export default function Tracks() {
     <>
       <div className="kicker">{m.raceModeLabel} · sim {m.simVersion}</div>
       <h1>Leaderboards</h1>
-      <p className="lead">Every tracked VelociDrone track. Updated <Rel iso={m.updatedAt} />.</p>
+      <p className="lead">Every tracked VelociDrone track{m.registeredOnly ? ', with registered FRL pilots only' : ''}. Updated <Rel iso={m.updatedAt} />.</p>
+      {!m.registeredOnly && <p className="dim small">Showing every VelociDrone pilot for now. Once member logins are live, only registered FRL pilots are listed (matched by the VelociDrone name on their profile).</p>}
       <h2>Tracks</h2>
       <div className="grid">{m.tracks.map((t) => <TrackCard key={t.id} t={t} />)}</div>
     </>

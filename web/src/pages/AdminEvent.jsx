@@ -136,7 +136,8 @@ export default function AdminEvent() {
               </div>
               <p className="dim small" style={{ marginTop: 10 }}>
                 While qualifying is open the site reads the track's leaderboard about every 10 minutes and uses each signed-up pilot's lap as their {form.format === 'time_trial' ? 'time' : 'seed time'}, matched by VelociDrone name. Only laps set inside the window count. After it closes the site reads once more, then stops.
-                VelociDrone keeps one best lap per pilot, so a lap only shows up if it beats that pilot's earlier best on this track: a fresh track is fairest.
+                VelociDrone keeps one best lap per pilot, so a lap only shows up if it beats that pilot's earlier best on this track. A pilot whose older best is faster gets "No lap in window", never the old time. A fresh track is fairest.
+                While the sync runs it owns this race's times: times typed by hand are replaced. After it finishes you can edit them freely.
               </p>
               {!isNew && <QualifyingStatus event={event} />}
             </>

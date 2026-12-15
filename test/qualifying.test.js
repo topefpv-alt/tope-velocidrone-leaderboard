@@ -10,7 +10,7 @@ const rows = [
   { pilot: 'TooLate', time: 59.0, setAt: '2026-12-12T20:00:01Z' }, // after it closed: ignored
 ];
 const entries = () => [
-  { id: 'e1', name: 'FastOld', vdName: null, seedTime: null },
+  { id: 'e1', name: 'FastOld', vdName: null, seedTime: 60.1 }, // seeded earlier from the all-time board
   { id: 'e2', name: 'inwindow', vdName: null, seedTime: null },
   { id: 'e3', name: 'Display Name', vdName: 'VD_Name', seedTime: 70 },
   { id: 'e4', name: 'TooLate', vdName: null, seedTime: null },
@@ -53,7 +53,9 @@ test('sync reads only while open, does one final read after closing, then stops'
 
   await run('2026-12-12T18:40:00Z');
   assert.equal(reads, 1);
-  assert.deepEqual(Object.fromEntries(db.seeds), { e2: 61.5, e3: 62.0 });
+  // e1's fast lap is from before the window: no time. e3's old manual 70 is replaced.
+  assert.deepEqual(Object.fromEntries(db.seeds), { e1: null, e2: 61.5, e3: 62.0 });
+  assert.deepEqual(Object.keys(db.status.laps), ['e2', 'e3']);
   assert.equal(db.status.done, undefined);
 
   await run('2026-12-12T20:04:00Z');
@@ -78,5 +80,5 @@ test('reuses leaderboards the update job already fetched', async () => {
   const db = fakeDb(event);
   const source = { async getLeaderboard() { throw new Error('should not be called'); } };
   await runQualifying({ db, source, config: {}, now: '2026-12-12T19:00:00Z', rowsByTrack: new Map([[2207, rows]]), log: () => {} });
-  assert.equal(db.seeds.size, 2);
+  assert.equal([...db.seeds.values()].filter((v) => v != null).length, 2);
 });

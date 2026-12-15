@@ -4,7 +4,7 @@ The website and Discord bot of the Failsafe Racing League, for VelociDrone pilot
 
 - **Public leaderboards** (no login): lap records for each track, pilot rankings and a history of every new PB and record. They refresh every 10 minutes.
 - **League racing**: races in four formats, live brackets, standings, team scoring, a pilot rating and a schedule. Anyone can read all of it without logging in. Taking part (signing up, joining a team) needs a Discord login and admin approval. Only the Admin/Manage pages are locked to visitors.
-- **Automatic qualifying**: give a race a qualifying window and the update job reads the race track's VelociDrone leaderboard only while the window is open (plus one final read just after it closes, then never again). Only laps set inside the window count, matched to signed-up pilots by VelociDrone name, which must be unique per member. VelociDrone keeps one best lap per pilot, so a lap only appears if it beats that pilot's earlier best on the track: a fresh track is fairest.
+- **Automatic qualifying**: give a race a qualifying window and the update job reads the race track's VelociDrone leaderboard only while the window is open (plus one final read just after it closes, then never again). Only laps set inside the window count, matched to signed-up pilots by VelociDrone name, which must be unique per member. A pilot without a lap in the window gets no time ("No lap in window"), never their older best. VelociDrone keeps one best lap per pilot, so a lap only appears if it beats that pilot's earlier best on the track: a fresh track is fairest.
 - **Times with gaps**: every slower time shows how far behind the leader it is, in small text underneath.
 - **Roles**, and a member can hold several at once (for example pilot + race manager + team manager):
   - **Pilot**: signs up for races.
@@ -90,6 +90,8 @@ The leaderboards use mock data until you have a VelociDrone API token (VelociDro
 1. Add the secret `VELOCIDRONE_TOKEN`.
 2. Set the variable `VD_SOURCE` to `velocidrone`.
 3. List the tracks in [`config/tracks.json`](config/tracks.json), by name (`"find": "Split-S"`, looked up in the official track list) or by id (`"id": 1699`). A track can set its own `raceMode` (3 = 1 lap, 6 = 3 laps, 10 = weekly time trial) and `"official": false` for user tracks.
+
+Leaderboards list **registered FRL pilots only**: approved members, matched by the VelociDrone name on their profile (each name can belong to one member). A pilot who registers later appears with their existing time, without a "new result" post. Until Supabase is connected there are no members to match, so the build snapshot shows everyone.
 
 The job follows VelociDrone's limits (6 leaderboard calls a minute) and caches the official track list for a day. Qualifying sync only asks for times changed since qualifying opened.
 

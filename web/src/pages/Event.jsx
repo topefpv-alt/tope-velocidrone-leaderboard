@@ -98,7 +98,7 @@ export default function EventPage() {
             <thead><tr><th>Seed</th><th>Pilot</th><th>Team</th><th className="num">Seed time</th></tr></thead>
             <tbody>
               {[...event.pilots].sort((a, b) => (a.seedTime ?? 1e9) - (b.seedTime ?? 1e9)).map((p, i, all) => (
-                <tr key={p.id}><td className="pos">{i + 1}</td><td><span className="pilot-cell"><Flag code={profileById.get(p.profileId)?.country} />{p.name}{!p.profileId && <span className="dim small">guest</span>}</span></td><td><TeamTag team={teamById.get(p.team)} /></td><td className="num mono">{p.seedTime != null ? <TimeGap plain s={p.seedTime} gap={p.seedTime - all[0].seedTime} /> : '—'}</td></tr>
+                <tr key={p.id}><td className="pos">{i + 1}</td><td><span className="pilot-cell"><Flag code={profileById.get(p.profileId)?.country} />{p.name}{!p.profileId && <span className="dim small">guest</span>}</span></td><td><TeamTag team={teamById.get(p.team)} /></td><td className="num mono">{p.seedTime != null ? <TimeGap plain s={p.seedTime} gap={p.seedTime - all[0].seedTime} /> : <NoTime event={event} />}</td></tr>
               ))}
             </tbody>
           </table>
@@ -139,7 +139,7 @@ function Standings({ event, built, name, country, teamById }) {
                 <td className="hide-sm"><TeamTag team={teamOf(r.pilotId)} /></td>
                 {event.format === 'bump_up' && <td className="mono">{r.bracket || '—'}</td>}
                 {event.format === 'single_elim' && <td className="muted">{r.round === 'Final' ? 'Final' : r.round}</td>}
-                <td className="num mono">{event.format === 'time_trial' ? (r.time != null ? <TimeGap plain s={r.time} gap={r.time - rows[0].time} /> : '—') : r.points ?? '—'}</td>
+                <td className="num mono">{event.format === 'time_trial' ? (r.time != null ? <TimeGap plain s={r.time} gap={r.time - rows[0].time} /> : <NoTime event={event} />) : r.points ?? '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -212,4 +212,12 @@ function QualifyingBanner({ event }) {
       <span className="small">{text}</span>
     </div>
   );
+}
+
+/** Why a pilot has no time: with automatic qualifying, only laps set inside the window count. */
+function NoTime({ event }) {
+  const q = event.settings?.qualifying;
+  if (!q?.sync) return '—';
+  const started = Date.now() >= Date.parse(q.opensAt);
+  return <span className="dim small" title="VelociDrone keeps one best lap per pilot. A lap only counts here if it was set inside the qualifying window, so a pilot whose older best is faster gets no time.">{started ? 'No lap in window' : 'Not open yet'}</span>;
 }

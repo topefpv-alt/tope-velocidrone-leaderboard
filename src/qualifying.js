@@ -73,13 +73,16 @@ export async function runQualifying({ db, source, config, now, rowsByTrack = new
     }
     const q = ev.settings.qualifying;
     const times = pickTimes(ev.entries, rows, q);
+    // The sync owns the times of this race: a pilot with no lap inside the window
+    // has no time, even if their older best on the track is faster.
     let changed = 0;
     for (const e of ev.entries) {
-      const t = times.get(e.id);
-      if (t && t.time !== e.seedTime) { await db.setSeed(e.id, t.time); changed++; }
+      const want = times.get(e.id)?.time ?? null;
+      if (want !== (e.seedTime ?? null)) { await db.setSeed(e.id, want); changed++; }
     }
     updated += changed;
-    await db.saveStatus(ev.id, { lastSyncAt: now, matched: times.size, ...(state === 'closing' ? { done: true, doneAt: now } : {}) });
+    const laps = Object.fromEntries([...times].map(([id, t]) => [id, t.setAt]));
+    await db.saveStatus(ev.id, { lastSyncAt: now, matched: times.size, laps, ...(state === 'closing' ? { done: true, doneAt: now } : {}) });
     log(`Qualifying "${ev.name}": ${times.size} of ${ev.entries.length} pilots have a lap in the window, ${changed} updated${state === 'closing' ? '; window closed, sync finished' : ''}.`);
   }
   return { updated };
@@ -105,6 +108,10 @@ export function supabaseRaceDb(url, key, fetchImpl = fetch) {
         id: r.id, name: r.name, trackId: r.track_id, trackName: r.track_name, settings: r.settings || {}, qualifyingStatus: r.qualifying_status || null,
         entries: (r.event_pilots || []).map((p) => ({ id: p.id, name: p.name, vdName: p.profiles?.velocidrone_name || null, seedTime: p.seed_time == null ? null : Number(p.seed_time) })),
       }));
+    },
+    async registeredNames() {
+      const rows = await call('profiles?select=velocidrone_name&status=eq.approved&velocidrone_name=not.is.null', {}, 'read members');
+      return new Set(rows.map((r) => String(r.velocidrone_name).trim().toLowerCase()).filter(Boolean));
     },
     async setSeed(entryId, time) {
       await call(`event_pilots?id=eq.${encodeURIComponent(entryId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ seed_time: time }) }, 'write seed time');

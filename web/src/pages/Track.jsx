@@ -10,6 +10,7 @@ export default function Track() {
   const board = useSite(`track:${id}`);
   const history = useSite('history');
   const pilots = useSite('pilots');
+  const meta = useSite('meta').data;
   const [q, setQ] = useState('');
   const slugs = useMemo(() => slugMap(pilots.data), [pilots.data]);
   if (board.loading) return <Loading what="track" />;
@@ -26,7 +27,7 @@ export default function Track() {
       <div className="event-hero">
         <div>
           <h1>{t.name}</h1>
-          <p className="lead">{rows.length} pilots{t.lastChange && <> · last new time <Rel iso={t.lastChange} /></>}</p>
+          <p className="lead">{rows.length} {meta?.registeredOnly ? 'FRL ' : ''}pilots{t.lastChange && <> · last new time <Rel iso={t.lastChange} /></>}</p>
         </div>
         {rows[0] && (
           <div className="card glow" style={{ minWidth: 240 }}>
