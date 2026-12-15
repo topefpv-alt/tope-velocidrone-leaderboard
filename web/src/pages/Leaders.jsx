@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLeague } from '../league.js';
-import { Avatar, ErrorBox, Flag, Loading, Sparkline } from '../components/ui.jsx';
+import { Avatar, ErrorBox, Flag, Loading, Sparkline, TeamLogo, TeamTag } from '../components/ui.jsx';
 import { MiniBadges } from '../components/Badges.jsx';
 
 const topClass = (i) => (i < 3 ? `top-${i + 1}` : '');
@@ -46,7 +46,7 @@ function PilotTable({ L }) {
                     <MiniBadges earned={L.pilotBadges(r.pilotId)} />
                   </span>
                 </td>
-                <td className="hide-sm">{team ? <span className="row" style={{ gap: 6 }}><span className="team-dot" style={{ background: team.color }} />{team.name}</span> : <span className="dim">—</span>}</td>
+                <td className="hide-sm">{team ? <TeamTag team={team} /> : <span className="dim">—</span>}</td>
                 <td className="num rating">{r.rating}</td>
                 <td className="hide-sm"><Sparkline values={[1500, ...r.history.map((h) => h.rating)].slice(-20)} /></td>
                 <td className="num">{r.heats}</td>
@@ -74,7 +74,7 @@ function TeamTable({ L }) {
             return (
               <tr key={t.teamId} className={topClass(i)}>
                 <td className={`pos pos-${i + 1}`}>{i + 1}</td>
-                <td><span className="pilot-cell"><span className="team-dot" style={{ background: team?.color, width: 14, height: 14 }} /><Link to={`/teams#${t.teamId}`}><b>{team?.name}</b></Link>{team?.tag && <span className="badge">{team.tag}</span>}<MiniBadges earned={L.teamBadges(t.teamId)} /></span></td>
+                <td><span className="pilot-cell"><TeamLogo team={team} size={22} /><Link to={`/teams#${t.teamId}`}><b>{team?.name}</b></Link>{team?.tag && <span className="badge">{team.tag}</span>}<MiniBadges earned={L.teamBadges(t.teamId)} /></span></td>
                 <td className="num"><span className="team-rating rating">{t.rating}</span><span className="team-total">all-pilot avg {t.average}</span></td>
                 <td className="num">{t.members}</td>
                 <td className="hide-sm muted small">{top.map((x) => `${x.p?.display_name ?? '?'} ${x.r}`).join(' · ')}</td>

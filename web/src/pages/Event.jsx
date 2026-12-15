@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAsync, dateTime, formatTime } from '../lib.js';
 import { buildEvent, FORMATS, settingsFor } from '../../../engine/index.js';
-import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamTag, TimeGap } from '../components/ui.jsx';
+import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamLogo, TeamTag, TimeGap } from '../components/ui.jsx';
 import { BracketView } from '../components/Bracket.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
 import { hasRole } from '../roles.jsx';
@@ -176,7 +176,7 @@ function TeamSignup({ event, auth, profileById, teamById, reload, setError }) {
   const run = (p) => p.then(reload, setError);
   return (
     <div className="card" style={{ marginTop: 18, borderColor: team?.color }}>
-      <div className="row" style={{ marginBottom: 10 }}><span className="team-dot" style={{ background: team?.color }} /><b>Sign up {team?.name} pilots</b><span className="spacer" />
+      <div className="row" style={{ marginBottom: 10 }}><TeamLogo team={team} size={18} /><b>Sign up {team?.name} pilots</b><span className="spacer" />
         {mine.some((p) => !entered.has(p.id)) && <button className="btn small" onClick={() => run(Promise.all(mine.filter((p) => !entered.has(p.id)).map((p) => api.join(event.id, p))))}>Sign up everyone</button>}
       </div>
       <div className="badges">

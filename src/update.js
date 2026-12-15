@@ -6,6 +6,7 @@ import { createStore } from './store.js';
 import { diffLeaderboards, rankRows } from './leaderboard.js';
 import { derivePilots } from './derive.js';
 import { runQualifying, supabaseRaceDb } from './qualifying.js';
+import { findTrack } from './sources/velocidrone.js';
 
 export async function runUpdate({ env = process.env, config = loadConfig(), store = createStore(env), raceDb = defaultRaceDb(env), log = console.log } = {}) {
   const source = createSource(env);
@@ -18,10 +19,23 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
     meta = null;
   }
 
+  // The official track list (names, sceneries) changes rarely: keep it for a day.
   let trackInfo = new Map();
   if (source.getTrackInfo) {
-    try { trackInfo = await source.getTrackInfo(config); } catch (e) { log(`Track names unavailable: ${e.message}`); }
+    const cached = await store.get('vd-catalog');
+    if (cached?.source === source.name && Date.parse(now) - Date.parse(cached.fetchedAt) < 864e5) trackInfo = new Map(cached.tracks);
+    else {
+      try {
+        trackInfo = await source.getTrackInfo(config);
+        await store.setMany({ 'vd-catalog': { source: source.name, fetchedAt: now, tracks: [...trackInfo] } });
+      } catch (e) {
+        log(`Track list unavailable: ${e.message}`);
+        if (cached) trackInfo = new Map(cached.tracks);
+      }
+    }
   }
+  const tracks = resolveTracks(config.tracks, trackInfo, source.name, log);
+  if (!tracks.length) throw new Error('No leaderboard tracks to update: check config/tracks.json.');
 
   const history = (await store.get('history', [])) || [];
   const queue = (await store.get('notify-queue', [])) || [];
@@ -32,9 +46,9 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   let failures = 0;
   let newEvents = 0;
 
-  for (const t of config.tracks) {
+  for (const t of tracks) {
     const info = trackInfo.get(Number(t.id)) || {};
-    const track = { id: t.id, name: t.name || info.name || `Track ${t.id}`, scenery: t.scenery || info.scenery || null };
+    const track = { id: t.id, name: info.name || t.name || `Track ${t.id}`, scenery: info.scenery || t.scenery || null, ...(t.raceMode ? { raceMode: t.raceMode } : {}), ...(t.official != null ? { official: t.official } : {}) };
     const prev = await store.get(`track:${t.id}`);
     let rows;
     try {
@@ -78,8 +92,28 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
     try { qualifying = await runQualifying({ db: raceDb, source, config, now, rowsByTrack, log }); } catch (e) { log(`! Qualifying sync: ${e.message}`); }
   }
 
-  if (failures && failures === config.tracks.length) throw new Error('Every track failed to update.');
+  if (failures && failures === tracks.length) throw new Error('Every track failed to update.');
   return { newEvents, failures, qualifying };
+}
+
+/**
+ * Tracks come from config/tracks.json, by id or by name ("find": "Split-S").
+ * A name is looked up in VelociDrone's official track list; the mock source uses "mockId".
+ */
+export function resolveTracks(list, catalog, sourceName, log = () => {}) {
+  const out = [];
+  for (const t of list || []) {
+    if (sourceName === 'mock') {
+      if (t.mockId != null || t.id != null) out.push({ ...t, id: t.mockId ?? t.id, name: t.name || t.find });
+      continue;
+    }
+    if (t.id != null) { out.push(t); continue; }
+    const { match, candidates } = findTrack(catalog, t.find);
+    if (!match) { log(`! No official track called "${t.find}". Put its id in config/tracks.json instead.`); continue; }
+    if (candidates.length > 1) log(`"${t.find}" matches ${candidates.length} tracks: ${candidates.slice(0, 6).map((c) => `${c.name} (${c.id})`).join(', ')}. Using ${match.id}.`);
+    out.push({ ...t, id: match.id, name: t.name || match.name });
+  }
+  return out;
 }
 
 function defaultRaceDb(env) {

@@ -37,6 +37,9 @@ jobs:
         run: npm test
       - name: Demo data
         if: env.VITE_SUPABASE_URL == ''
+        env:
+          VD_SOURCE: ${{ vars.VD_SOURCE }}
+          VELOCIDRONE_TOKEN: ${{ secrets.VELOCIDRONE_TOKEN }}
         run: node src/demo-data.js
       - name: Build
         working-directory: web

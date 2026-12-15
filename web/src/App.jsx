@@ -1,3 +1,4 @@
+import logo from './assets/frl-logo.svg';
 import { NavLink, Route, Routes, Link, useLocation } from 'react-router-dom';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from './auth.jsx';
@@ -45,7 +46,7 @@ function Shell() {
       )}
       <header className="top">
         <div className="wrap">
-          <Link to="/" className="brand"><span className="brand-mark" /><span>Failsafe<small>Racing League</small></span></Link>
+          <Link to="/" className="brand"><img className="brand-logo" src={logo} alt="" width="40" height="40" /><span>Failsafe<small>Racing League</small></span></Link>
           <nav className="nav">
             <NavLink to="/tracks">Leaderboards</NavLink>
             <NavLink to="/pilots">Pilots</NavLink>

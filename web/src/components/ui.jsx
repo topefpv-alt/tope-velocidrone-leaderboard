@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { flag, formatDelta, formatTime, relTime, STATUS_LABEL } from '../lib.js';
+import { logoSrc } from '../api.js';
 
 export function Avatar({ profile, size = 28 }) {
   const name = profile?.display_name || profile?.name || '?';
@@ -24,9 +25,18 @@ export const TimeGap = ({ s, gap, plain = false }) => (
 export const StatusBadge = ({ status }) => <span className={`badge ${status}`}>{STATUS_LABEL[status] || status}</span>;
 export const Rel = ({ iso }) => <time dateTime={iso} title={iso ? new Date(iso).toLocaleString() : ''}>{relTime(iso)}</time>;
 
+/** A team's logo, or its colour dot when it has none. */
+export function TeamLogo({ team, size = 12 }) {
+  if (!team) return null;
+  const src = logoSrc(team);
+  if (src) return <img className="team-logo" src={src} alt="" width={size} height={size} style={{ width: size, height: size, borderColor: team.color }} loading="lazy" />;
+  if (size >= 28) return <span className="team-logo-fallback" style={{ width: size, height: size, borderColor: team.color, color: team.color, background: `${team.color}1f`, fontSize: Math.round(size * 0.3) }}>{(team.tag || team.name || '?').slice(0, 3)}</span>;
+  return <span className="team-dot" style={{ background: team.color, width: Math.round(size * 0.7), height: Math.round(size * 0.7) }} />;
+}
+
 export function TeamTag({ team }) {
   if (!team) return null;
-  return <span className="row" style={{ gap: 6, display: 'inline-flex' }}><span className="team-dot" style={{ background: team.color }} />{team.name}</span>;
+  return <span className="row" style={{ gap: 6, display: 'inline-flex' }}><TeamLogo team={team} size={16} />{team.name}</span>;
 }
 
 export function Loading({ what = '' }) {

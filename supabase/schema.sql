@@ -20,6 +20,8 @@ create table if not exists public.teams (
   color text not null default '#7c5cff' check (color ~ '^#[0-9a-fA-F]{6}$'),
   created_at timestamptz not null default now()
 );
+-- Team logo: a path in the public "team-logos" storage bucket (never a free URL).
+alter table public.teams add column if not exists logo_path text check (logo_path ~ '^(teams|requests)/[0-9a-f-]{36}/[A-Za-z0-9_-]{1,40}\.(png|jpg|jpeg|webp)$');
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
@@ -170,7 +172,11 @@ create trigger on_auth_user_created after insert on auth.users
 create or replace function public.guard_profile() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if (new.roles is distinct from old.roles or new.status is distinct from old.status) and not public.is_admin() then
+  if new.status is distinct from old.status and not public.is_admin() then
+    raise exception 'Only admins can change roles or approvals';
+  end if;
+  if new.roles is distinct from old.roles and not public.is_admin()
+     and coalesce(current_setting('app.role_change', true), '') <> 'on' then
     raise exception 'Only admins can change roles or approvals';
   end if;
   if new.team_id is distinct from old.team_id and not public.is_admin()
@@ -237,6 +243,95 @@ begin
   perform set_config('app.team_change', 'on', true);
   update public.profiles set team_id = null where id = pilot;
   perform set_config('app.team_change', 'off', true);
+end;
+$$;
+
+-- Hand the team manager role to another pilot of the same team (the current
+-- manager, or an admin). The giver stops being team manager.
+create or replace function public.hand_over_team_manager(target uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare me public.profiles; t public.profiles;
+begin
+  select * into me from public.profiles where id = auth.uid();
+  select * into t from public.profiles where id = target;
+  if t.id is null or t.id = me.id then raise exception 'Pick another pilot'; end if;
+  if me.team_id is null or not public.is_manager_of(me.team_id) then raise exception 'Only a team manager can hand over the team'; end if;
+  if t.team_id is distinct from me.team_id or t.status <> 'approved' then raise exception 'The new manager has to be an approved pilot in your team'; end if;
+  perform set_config('app.role_change', 'on', true);
+  update public.profiles set roles = array(select distinct unnest(roles || array['team_manager'])) where id = t.id;
+  update public.profiles set roles = array_remove(roles, 'team_manager') where id = me.id;
+  perform set_config('app.role_change', 'off', true);
+end;
+$$;
+
+-- Requests for a new team. Any approved pilot can ask; an admin approves.
+create table if not exists public.team_requests (
+  id uuid primary key default gen_random_uuid(),
+  requested_by uuid not null references public.profiles (id) on delete cascade default auth.uid(),
+  name text not null check (char_length(name) between 1 and 40),
+  tag text check (char_length(tag) <= 6),
+  color text not null default '#7c5cff' check (color ~ '^#[0-9a-fA-F]{6}$'),
+  logo_path text check (logo_path ~ '^requests/[0-9a-f-]{36}/[A-Za-z0-9_-]{1,40}\.(png|jpg|jpeg|webp)$'),
+  note text not null default '' check (char_length(note) <= 300),
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected', 'cancelled')),
+  team_id uuid references public.teams (id) on delete set null,
+  created_at timestamptz not null default now(),
+  reviewed_at timestamptz
+);
+create unique index if not exists team_requests_one_pending on public.team_requests (requested_by) where status = 'pending';
+
+-- Admin decision. Approving creates the team, moves the pilot into it and
+-- makes them its team manager (on top of their other roles).
+create or replace function public.review_team_request(request uuid, approve boolean) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare r public.team_requests; new_team uuid;
+begin
+  if not public.is_admin() then raise exception 'Only admins review team requests'; end if;
+  select * into r from public.team_requests where id = request for update;
+  if r.id is null or r.status <> 'pending' then raise exception 'Request not found'; end if;
+  if not approve then
+    update public.team_requests set status = 'rejected', reviewed_at = now() where id = request;
+    return null;
+  end if;
+  insert into public.teams (name, tag, color, logo_path) values (r.name, r.tag, r.color, r.logo_path) returning id into new_team;
+  update public.profiles set team_id = new_team, roles = array(select distinct unnest(roles || array['team_manager'])) where id = r.requested_by;
+  update public.team_invites set status = 'cancelled', responded_at = now() where profile_id = r.requested_by and status = 'pending';
+  update public.team_requests set status = 'approved', reviewed_at = now(), team_id = new_team where id = request;
+  return new_team;
+end;
+$$;
+
+-- Withdraw your own pending request.
+create or replace function public.cancel_team_request(request uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.team_requests set status = 'cancelled', reviewed_at = now() where id = request and requested_by = auth.uid() and status = 'pending';
+  if not found then raise exception 'Request not found'; end if;
+end;
+$$;
+
+-- Set or clear a team's logo (its team manager, or an admin). The file must be
+-- in that team's folder of the logo bucket.
+create or replace function public.set_team_logo(team uuid, path text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not (public.is_admin() or public.is_manager_of(team)) then raise exception 'Only the team manager or an admin can change the logo'; end if;
+  if path is not null and path not like 'teams/' || team::text || '/%' then raise exception 'Upload the logo to the team''s folder'; end if;
+  update public.teams set logo_path = path where id = team;
+end;
+$$;
+
+-- Who may upload into a logo folder: "teams/<team id>" for that team's manager
+-- or an admin, "requests/<user id>" for that approved pilot.
+create or replace function public.can_upload_logo(object_name text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare parts text[] := string_to_array(object_name, '/'); id uuid;
+begin
+  if array_length(parts, 1) <> 3 or parts[3] !~ '^[A-Za-z0-9_-]{1,40}\.(png|jpg|jpeg|webp)$' then return false; end if;
+  begin id := parts[2]::uuid; exception when others then return false; end;
+  if parts[1] = 'teams' then return public.is_admin() or public.is_manager_of(id); end if;
+  if parts[1] = 'requests' then return id = auth.uid() and public.is_approved(); end if;
+  return false;
 end;
 $$;
 
@@ -341,6 +436,38 @@ create policy "managers invite" on public.team_invites for insert with check (
 );
 -- No update/delete policies: invites change only through the functions above.
 
+-- team requests: the requester and admins read; pilots create their own; changes only through the functions above
+alter table public.team_requests enable row level security;
+drop policy if exists "read team requests" on public.team_requests;
+create policy "read team requests" on public.team_requests for select using (requested_by = auth.uid() or public.is_admin());
+drop policy if exists "pilots request teams" on public.team_requests;
+create policy "pilots request teams" on public.team_requests for insert with check (
+  requested_by = auth.uid() and public.is_approved() and public.has_role('pilot')
+  and status = 'pending' and team_id is null and reviewed_at is null
+  and (logo_path is null or logo_path like 'requests/' || auth.uid()::text || '/%')
+);
+
+-- Team logo files: Supabase Storage bucket, public to read, small images only (no SVG).
+do $storage$
+begin
+  if to_regclass('storage.buckets') is null then
+    raise notice 'No storage schema here: skipping the team-logos bucket';
+    return;
+  end if;
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('team-logos', 'team-logos', true, 524288, array['image/png', 'image/jpeg', 'image/webp'])
+  on conflict (id) do update set public = true, file_size_limit = 524288, allowed_mime_types = array['image/png', 'image/jpeg', 'image/webp'];
+  execute 'drop policy if exists "team logos read" on storage.objects';
+  execute $p$create policy "team logos read" on storage.objects for select using (bucket_id = 'team-logos')$p$;
+  execute 'drop policy if exists "team logos upload" on storage.objects';
+  execute $p$create policy "team logos upload" on storage.objects for insert to authenticated with check (bucket_id = 'team-logos' and public.can_upload_logo(name))$p$;
+  execute 'drop policy if exists "team logos replace" on storage.objects';
+  execute $p$create policy "team logos replace" on storage.objects for update to authenticated using (bucket_id = 'team-logos' and public.can_upload_logo(name)) with check (bucket_id = 'team-logos' and public.can_upload_logo(name))$p$;
+  execute 'drop policy if exists "team logos delete" on storage.objects';
+  execute $p$create policy "team logos delete" on storage.objects for delete to authenticated using (bucket_id = 'team-logos' and public.can_upload_logo(name))$p$;
+end
+$storage$;
+
 -- leaderboards: public read; only the service key (GitHub Actions) writes
 drop policy if exists "read site data" on public.site_data;
 create policy "read site data" on public.site_data for select using (key <> 'notify-queue');
@@ -349,3 +476,5 @@ create policy "read site data" on public.site_data for select using (key <> 'not
 revoke execute on function public.handle_new_user(), public.guard_profile(), public.guard_entry(), public.touch_updated_at() from public, anon, authenticated;
 revoke execute on function public.respond_team_invite(uuid, boolean), public.cancel_team_invite(uuid), public.remove_from_team(uuid) from public, anon;
 grant execute on function public.respond_team_invite(uuid, boolean), public.cancel_team_invite(uuid), public.remove_from_team(uuid) to authenticated;
+revoke execute on function public.hand_over_team_manager(uuid), public.review_team_request(uuid, boolean), public.cancel_team_request(uuid), public.set_team_logo(uuid, text), public.can_upload_logo(text) from public, anon;
+grant execute on function public.hand_over_team_manager(uuid), public.review_team_request(uuid, boolean), public.cancel_team_request(uuid), public.set_team_logo(uuid, text), public.can_upload_logo(text) to authenticated;

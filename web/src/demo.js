@@ -1,8 +1,9 @@
 // Demo backend: a fake database in localStorage, seeded with pilots, teams and
 // events at different stages, so every page can be tried before Supabase is set up.
 import { buildEvent } from '../../engine/index.js';
+import { checkLogo } from './logo.js';
 
-const KEY = 'vd-demo-db-v4';
+const KEY = 'vd-demo-db-v5';
 const SESSION = 'vd-demo-session';
 const uid = () => crypto.randomUUID();
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -62,7 +63,8 @@ function seed() {
       settings: { qualifying: { sync: true, opensAt: new Date(now - 1 * day).toISOString(), closesAt: new Date(now + 2 * day).toISOString() } },
       qualifyingStatus: { lastSyncAt: new Date(now - 4 * 60e3).toISOString(), matched: 14 } }, 14),
   ];
-  return { teams, invites, profiles: profiles.map(({ skill, ...p }) => p), events };
+  const requests = [{ id: uid(), requested_by: profiles[14].id, name: 'Prop Wash', tag: 'PW', color: '#ffb020', logo_path: null, note: 'Three of us from the Tuesday lobby want our own squad.', status: 'pending', created_at: new Date(now - 2 * 3600e3).toISOString() }];
+  return { teams, invites, requests, profiles: profiles.map(({ skill, ...p }) => p), events };
 }
 
 /** Fill in heat results: better skill tends to win, with some luck. */
@@ -158,6 +160,39 @@ export function createDemoBackend() {
     },
     async cancelInvite(id) { const inv = find(load().invites || [], id); inv.status = 'cancelled'; save(); },
     async removeFromTeam(profileId) { const p = find(load().profiles, profileId); p.team_id = null; save(); notify(); },
+    async uploadLogo(_kind, _id, file) {
+      const bad = checkLogo(file); if (bad) throw new Error(bad);
+      return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(new Error('Could not read the image')); r.readAsDataURL(file); });
+    },
+    async setTeamLogo(teamId, path) { find(load().teams, teamId).logo_path = path; save(); notify(); },
+    async handOverManager(profileId) {
+      const d = load(); const me = find(d.profiles, localStorage.getItem(SESSION)); const t = find(d.profiles, profileId);
+      if (!me.roles.includes('team_manager') || !me.team_id) throw new Error('Only a team manager can hand over the team');
+      if (t.team_id !== me.team_id || t.id === me.id) throw new Error('The new manager has to be an approved pilot in your team');
+      t.roles = [...new Set([...t.roles, 'team_manager'])]; me.roles = me.roles.filter((r) => r !== 'team_manager'); save(); notify();
+    },
+    async teamRequests() {
+      const d = load(); const me = localStorage.getItem(SESSION); const admin = d.profiles.find((p) => p.id === me)?.roles?.includes('admin');
+      return wait((d.requests || []).filter((r) => admin || r.requested_by === me).sort((a, b) => b.created_at.localeCompare(a.created_at)));
+    },
+    async requestTeam(req) {
+      const d = load(); d.requests = d.requests || []; const me = localStorage.getItem(SESSION);
+      if (d.requests.some((r) => r.requested_by === me && r.status === 'pending')) throw new Error('You already have a team request waiting.');
+      const r = { id: uid(), requested_by: me, status: 'pending', created_at: new Date().toISOString(), note: '', ...req };
+      d.requests.push(r); save(); return wait(r);
+    },
+    async reviewTeamRequest(id, approve) {
+      const d = load(); const r = find(d.requests || [], id);
+      if (r.status !== 'pending') throw new Error('Request not found');
+      if (d.teams.some((t) => t.name.toLowerCase() === r.name.toLowerCase())) throw new Error('A team with that name already exists');
+      r.status = approve ? 'approved' : 'rejected'; r.reviewed_at = new Date().toISOString();
+      if (!approve) { save(); return null; }
+      const team = { id: uid(), name: r.name, tag: r.tag || null, color: r.color, logo_path: r.logo_path || null, created_at: r.reviewed_at };
+      d.teams.push(team); r.team_id = team.id;
+      const p = find(d.profiles, r.requested_by); p.team_id = team.id; p.roles = [...new Set([...p.roles, 'team_manager'])];
+      save(); notify(); return team.id;
+    },
+    async cancelTeamRequest(id) { const r = find(load().requests || [], id); r.status = 'cancelled'; save(); },
     async deleteTeam(id) { const d = load(); d.teams = d.teams.filter((t) => t.id !== id); d.profiles.forEach((p) => { if (p.team_id === id) p.team_id = null; }); save(); },
 
     async events() { return wait([...load().events].sort((a, b) => a.startsAt.localeCompare(b.startsAt))); },

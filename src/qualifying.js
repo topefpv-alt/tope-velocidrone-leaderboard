@@ -63,7 +63,8 @@ export async function runQualifying({ db, source, config, now, rowsByTrack = new
       if (extra >= MAX_EXTRA_TRACKS) { log(`Qualifying "${ev.name}": too many extra tracks this run, next time.`); continue; }
       extra++;
       try {
-        rows = await source.getLeaderboard({ id: trackId, name: ev.trackName || `Track ${trackId}` }, config);
+        // Only rows changed since qualifying opened: fewer rows, same answer.
+        rows = await source.getLeaderboard({ id: trackId, name: ev.trackName || `Track ${trackId}` }, config, { createdAfter: ev.settings.qualifying.opensAt });
         rowsByTrack.set(trackId, rows);
       } catch (e) {
         log(`Qualifying "${ev.name}": leaderboard failed (${e.message}), trying again next run.`);

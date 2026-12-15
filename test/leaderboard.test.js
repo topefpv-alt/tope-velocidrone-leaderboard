@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { diffLeaderboards, rankRows } from '../src/leaderboard.js';
-import { normalizeRow, parseLapTime, createVelocidroneSource } from '../src/sources/velocidrone.js';
+import { normalizeRow, parseLapTime, createVelocidroneSource, findTrack } from '../src/sources/velocidrone.js';
+import { resolveTracks } from '../src/update.js';
 import { formatTime } from '../src/util.js';
 import { runUpdate } from '../src/update.js';
 import { fileStore, supabaseStore } from '../src/store.js';
@@ -40,6 +41,8 @@ test('detects PBs, first runs and new records', () => {
 test('parses API rows and lap times', () => {
   assert.equal(parseLapTime('48.123'), 48.123);
   assert.equal(parseLapTime('1:02.500'), 62.5);
+  assert.equal(parseLapTime('00:01:23.456'), 83.456);
+  assert.equal(parseLapTime('00:00:48.100'), 48.1);
   const r = normalizeRow({ lap_time: '48.123', playername: ' Ace ', model_name: 'Q', country: 'GB', user_id: '7', updated_at: '2026-12-01 10:00:00' });
   assert.equal(r.pilot, 'Ace');
   assert.equal(r.userId, 7);
@@ -49,7 +52,7 @@ test('parses API rows and lap times', () => {
 
 test('API source sends post_data with a bearer token and rejects HTML replies', async () => {
   let seen;
-  const ok = createVelocidroneSource({ token: 'tkn', retries: 0, fetchImpl: async (url, opts) => {
+  const ok = createVelocidroneSource({ token: 'tkn', retries: 0, pace: false, fetchImpl: async (url, opts) => {
     seen = { url, opts };
     return new Response(JSON.stringify({ success: true, tracktimes: [{ lap_time: '40.5', playername: 'Z', user_id: 1 }] }), { headers: { 'content-type': 'application/json' } });
   } });
@@ -57,9 +60,14 @@ test('API source sends post_data with a bearer token and rejects HTML replies', 
   assert.equal(rows[0].time, 40.5);
   assert.equal(seen.url, 'https://velocidrone.co.uk/api/leaderboard');
   assert.equal(seen.opts.headers.Authorization, 'Bearer tkn');
-  assert.equal(seen.opts.body.get('post_data'), 'track_id=2207&sim_version=1.16&offset=0&count=2000&race_mode=6');
+  assert.equal(seen.opts.body.get('post_data'), 'track_id=2207&sim_version=1.16&offset=0&count=2000&race_mode=6&protected_track_value=1');
+  await ok.getLeaderboard({ id: 5, official: false }, { raceMode: 3 }, { createdAfter: '2026-12-15T18:00:00.000Z' });
+  assert.equal(seen.opts.body.get('post_data'), 'track_id=5&sim_version=1.16&offset=0&count=2000&race_mode=3&protected_track_value=0&created_after=2026-12-15+18%3A00%3A00');
 
-  const bad = createVelocidroneSource({ token: 'x', retries: 0, fetchImpl: async () => new Response('<html>login</html>', { headers: { 'content-type': 'text/html' } }) });
+  const refused = createVelocidroneSource({ token: 'x', retries: 3, pace: false, sleep: async () => {}, fetchImpl: async () => new Response('{}', { status: 401, headers: { 'content-type': 'application/json' } }) });
+  await assert.rejects(refused.getLeaderboard({ id: 1 }, {}), /token was refused/);
+
+  const bad = createVelocidroneSource({ token: 'x', retries: 0, pace: false, fetchImpl: async () => new Response('<html>login</html>', { headers: { 'content-type': 'text/html' } }) });
   await assert.rejects(bad.getLeaderboard({ id: 1 }, {}), /expected JSON/);
 });
 
@@ -107,4 +115,14 @@ test('record embed mentions the previous holder', () => {
   assert.match(embed.title, /record/);
   assert.match(embed.description, /A's 50\.000/);
   assert.equal(embed.url, 'https://x.test/#/tracks/1');
+});
+
+test('tracks can be named in the config and are looked up in the official list', () => {
+  const catalog = new Map([[10, { name: 'Split-S Practice' }], [11, { name: 'Split S' }], [12, { name: 'Dynamic Weather' }]]);
+  assert.equal(findTrack(catalog, 'Split-S').match.id, 11);
+  const logs = [];
+  const r = resolveTracks([{ find: 'Split-S', mockId: 2207 }, { find: 'Nope' }, { id: 99, name: 'By id' }], catalog, 'velocidrone', (m) => logs.push(m));
+  assert.deepEqual(r.map((t) => [t.id, t.name]), [[11, 'Split S'], [99, 'By id']]);
+  assert.match(logs.join(' '), /No official track called "Nope"/);
+  assert.deepEqual(resolveTracks([{ find: 'Split-S', name: 'Split-S', mockId: 2207 }], new Map(), 'mock').map((t) => t.id), [2207]);
 });

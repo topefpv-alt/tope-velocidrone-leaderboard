@@ -85,11 +85,15 @@ What you should do:
 
 ## Real VelociDrone data
 
-The leaderboards use mock data until VelociDrone gives you an API token (ask through a [support ticket](https://batcavegames.freshdesk.com/support/tickets/new)). Then:
+The leaderboards use mock data until you have a VelociDrone API token (VelociDrone support hands them out). Then:
 
 1. Add the secret `VELOCIDRONE_TOKEN`.
 2. Set the variable `VD_SOURCE` to `velocidrone`.
-3. Edit [`config/tracks.json`](config/tracks.json): list your tracks by VelociDrone track id and remove the "Mock Track" entries.
+3. List the tracks in [`config/tracks.json`](config/tracks.json), by name (`"find": "Split-S"`, looked up in the official track list) or by id (`"id": 1699`). A track can set its own `raceMode` (3 = 1 lap, 6 = 3 laps, 10 = weekly time trial) and `"official": false` for user tracks.
+
+The job follows VelociDrone's limits (6 leaderboard calls a minute) and caches the official track list for a day. Qualifying sync only asks for times changed since qualifying opened.
+
+Without Supabase, the site still shows real leaderboards: each deploy takes a snapshot (re-run **Actions → Deploy site** to refresh it). Live 10-minute updates, history and Discord posts start once Supabase is connected.
 
 Switching source starts the history fresh. Nothing scrapes velocidrone.com; its terms forbid automated collection without consent.
 

@@ -328,3 +328,10 @@ tr.top-1 .rating { color: var(--gold); text-shadow: 0 0 14px rgba(255, 197, 61, 
 .qual-box { margin-top: 16px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(0, 229, 255, .25); background: rgba(0, 229, 255, .05); }
 .qual-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); max-width: 760px; color: var(--muted); }
 .qual-banner.live { border-color: rgba(0, 229, 255, .45); background: rgba(0, 229, 255, .07); box-shadow: 0 0 24px rgba(0, 229, 255, .12); color: var(--text); }
+.team-logo { display: inline-block; flex: none; object-fit: cover; border-radius: 8px; border: 1px solid; background: var(--panel-solid); box-shadow: 0 0 12px rgba(0, 0, 0, .35); }
+.logo-pick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.logo-preview { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; border: 1px solid var(--line-strong); background: var(--panel-solid); }
+.request-card { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); margin-bottom: 10px; }
+.brand-logo { width: 40px; height: 40px; flex: none; filter: drop-shadow(0 0 10px rgba(255, 46, 136, .35)); transition: transform .3s; }
+.brand:hover .brand-logo { transform: rotate(-12deg) scale(1.05); }
+.team-logo-fallback { display: inline-grid; place-items: center; flex: none; border-radius: 10px; border: 1.5px solid; font: 700 12px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; font-style: italic; }

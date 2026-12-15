@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAsync, dateTime, relTime } from '../lib.js';
-import { Avatar, ErrorBox, Loading, StatusBadge } from '../components/ui.jsx';
+import { Avatar, ErrorBox, Loading, StatusBadge, TeamLogo } from '../components/ui.jsx';
 import { FORMATS } from '../../../engine/index.js';
 import { ROLES, hasRole } from '../roles.jsx';
 
@@ -11,6 +11,7 @@ export default function Admin() {
   const auth = useAuth();
   const [tab, setTab] = useState(auth.admin ? 'members' : 'races');
   const pending = useAsync(() => (auth.admin ? api.profiles().then((p) => p.filter((x) => x.status === 'pending').length) : 0), [tab]);
+  const requests = useAsync(() => (auth.admin ? api.teamRequests().then((r) => r.filter((x) => x.status === 'pending').length) : 0), [tab]);
   return (
     <>
       <div className="kicker">Race control</div>
@@ -18,7 +19,7 @@ export default function Admin() {
       <div className="tabs" role="tablist">
         {auth.admin && <button role="tab" aria-selected={tab === 'members'} onClick={() => setTab('members')}>Members{pending.data ? ` (${pending.data} waiting)` : ''}</button>}
         <button role="tab" aria-selected={tab === 'races'} onClick={() => setTab('races')}>Races</button>
-        {auth.admin && <button role="tab" aria-selected={tab === 'teams'} onClick={() => setTab('teams')}>Teams</button>}
+        {auth.admin && <button role="tab" aria-selected={tab === 'teams'} onClick={() => setTab('teams')}>Teams{requests.data ? ` (${requests.data} request${requests.data > 1 ? 's' : ''})` : ''}</button>}
       </div>
       {tab === 'members' && auth.admin && <Members />}
       {tab === 'races' && <Races />}
@@ -122,6 +123,37 @@ function Races() {
   );
 }
 
+function TeamRequests({ onChange }) {
+  const reqs = useAsync(() => api.teamRequests(), []);
+  const people = useAsync(() => api.profiles(), []);
+  const [error, setError] = useState(null);
+  const pending = (reqs.data || []).filter((r) => r.status === 'pending');
+  if (!pending.length) return null;
+  const who = (id) => people.data?.find((p) => p.id === id);
+  const review = (r, ok) => {
+    if (ok && !confirm(`Create "${r.name}" and make ${who(r.requested_by)?.display_name || 'the pilot'} its team manager?`)) return;
+    api.reviewTeamRequest(r.id, ok).then(() => { reqs.reload(); onChange(); }, setError);
+  };
+  return (
+    <>
+      <h2>Team requests</h2>
+      {pending.map((r) => (
+        <div key={r.id} className="request-card">
+          <TeamLogo team={r} size={48} />
+          <div>
+            <b>{r.name}</b>{r.tag && <span className="badge" style={{ marginLeft: 8 }}>{r.tag}</span>}
+            <div className="dim small">From {who(r.requested_by)?.display_name || 'a pilot'} · {relTime(r.created_at)}</div>
+            {r.note && <div className="small" style={{ marginTop: 4 }}>“{r.note}”</div>}
+          </div>
+          <div className="row"><button className="btn small" onClick={() => review(r, true)}>Approve</button><button className="btn small ghost" onClick={() => review(r, false)}>Reject</button></div>
+        </div>
+      ))}
+      <ErrorBox error={error} />
+      <h2>All teams</h2>
+    </>
+  );
+}
+
 function TeamsAdmin() {
   const list = useAsync(() => api.teams(), []);
   const [draft, setDraft] = useState({ name: '', tag: '', color: '#ff2e88' });
@@ -130,13 +162,15 @@ function TeamsAdmin() {
   if (list.loading && !list.data) return <Loading />;
   return (
     <>
+      <TeamRequests onChange={list.reload} />
       <ErrorBox error={error} />
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Colour</th><th>Name</th><th>Tag</th><th /></tr></thead>
+          <thead><tr><th>Logo</th><th>Colour</th><th>Name</th><th>Tag</th><th /></tr></thead>
           <tbody>
             {(list.data || []).map((t) => (
               <tr key={t.id}>
+                <td style={{ width: 60 }}><TeamLogo team={t} size={32} /></td>
                 <td style={{ width: 70 }}><input type="color" defaultValue={t.color} onBlur={(e) => e.target.value !== t.color && save({ id: t.id, color: e.target.value })} /></td>
                 <td><input defaultValue={t.name} maxLength={40} onBlur={(e) => e.target.value.trim() && e.target.value !== t.name && save({ id: t.id, name: e.target.value.trim() })} /></td>
                 <td style={{ width: 110 }}><input defaultValue={t.tag || ''} maxLength={6} onBlur={(e) => e.target.value !== (t.tag || '') && save({ id: t.id, tag: e.target.value || null })} /></td>
@@ -144,6 +178,7 @@ function TeamsAdmin() {
               </tr>
             ))}
             <tr>
+              <td />
               <td><input type="color" value={draft.color} onChange={(e) => setDraft({ ...draft, color: e.target.value })} /></td>
               <td><input placeholder="New team name" value={draft.name} maxLength={40} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></td>
               <td><input placeholder="TAG" value={draft.tag} maxLength={6} onChange={(e) => setDraft({ ...draft, tag: e.target.value })} /></td>

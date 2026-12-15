@@ -4,12 +4,23 @@
 //    whole site can be tried before any setup.
 import { createClient } from '@supabase/supabase-js';
 import { createDemoBackend } from './demo.js';
+import { LOGO_TYPES, checkLogo } from './logo.js';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const DEMO = !(url && anonKey);
 
 export const api = DEMO ? createDemoBackend() : createSupabaseBackend(createClient(url, anonKey));
+
+// Team logos: small PNG/JPEG/WebP files in the public "team-logos" bucket (demo: data URLs).
+export { LOGO_TYPES, checkLogo };
+export function logoSrc(obj) {
+  const p = obj?.logo_path;
+  if (!p) return null;
+  if (p.startsWith('data:image/')) return p;
+  if (!/^(teams|requests)\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,40}\.(png|jpg|jpeg|webp)$/.test(p) || DEMO) return null;
+  return `${url.replace(/\/+$/, '')}/storage/v1/object/public/team-logos/${p}`;
+}
 
 function createSupabaseBackend(sb) {
   const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
@@ -53,6 +64,18 @@ function createSupabaseBackend(sb) {
       return id ? must(await sb.from('teams').update(fields).eq('id', id).select().single()) : must(await sb.from('teams').insert(fields).select().single());
     },
     async deleteTeam(id) { must(await sb.from('teams').delete().eq('id', id)); },
+    async uploadLogo(kind, id, file) {
+      const bad = checkLogo(file); if (bad) throw new Error(bad);
+      const path = `${kind}/${id}/logo-${Date.now()}.${LOGO_TYPES[file.type]}`;
+      must(await sb.storage.from('team-logos').upload(path, file, { contentType: file.type, upsert: false }));
+      return path;
+    },
+    async setTeamLogo(teamId, path) { must(await sb.rpc('set_team_logo', { team: teamId, path })); },
+    async handOverManager(profileId) { must(await sb.rpc('hand_over_team_manager', { target: profileId })); },
+    async teamRequests() { return must(await sb.from('team_requests').select('*').order('created_at', { ascending: false })); },
+    async requestTeam(req) { return must(await sb.from('team_requests').insert(req).select().single()); },
+    async reviewTeamRequest(id, approve) { return must(await sb.rpc('review_team_request', { request: id, approve })); },
+    async cancelTeamRequest(id) { must(await sb.rpc('cancel_team_request', { request: id })); },
 
     async events() { return must(await sb.from('events').select('*, event_pilots(*)').order('starts_at')).map(fromRow); },
     async event(id) { const r = must(await sb.from('events').select('*, event_pilots(*)').eq('id', id).maybeSingle()); return r && fromRow(r); },
