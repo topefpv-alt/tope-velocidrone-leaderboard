@@ -65,6 +65,9 @@ test('API source sends post_data with a bearer token and rejects HTML replies', 
   await ok.getLeaderboard({ id: 5, official: false }, { raceMode: 3 }, { createdAfter: '2026-12-15T18:00:00.000Z' });
   assert.equal(seen.opts.body.get('post_data'), 'track_id=5&sim_version=1.16&offset=0&count=2000&race_mode=3&protected_track_value=0&created_after=2026-12-15+18%3A00%3A00');
 
+  await ok.getLeaderboard({ id: 6, classModelId: 42 }, { raceMode: 6 });
+  assert.match(seen.opts.body.get('post_data'), /&quad_class=1&model_id=42$/);
+
   const refused = createVelocidroneSource({ token: 'x', retries: 3, pace: false, sleep: async () => {}, fetchImpl: async () => new Response('{}', { status: 401, headers: { 'content-type': 'application/json' } }) });
   await assert.rejects(refused.getLeaderboard({ id: 1 }, {}), /token was refused/);
 
@@ -157,4 +160,37 @@ test('Supabase URL and key are accepted however they were pasted', async () => {
   await store.get('meta');
   assert.equal(seen.url, 'https://abc.supabase.co/rest/v1/site_data?key=eq.meta&select=value');
   assert.equal(seen.opts.headers.Authorization, undefined);
+});
+
+test('leaderboard tracks come from the site once it has some, with their own options', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vdlb-lbt-'));
+  const store = fileStore(dir);
+  const config = { simVersion: '1.16', raceMode: 6, tracks: [{ id: 1001, name: 'A' }] };
+  const env = (t) => ({ VD_SOURCE: 'mock', MOCK_NOW: t });
+  let rows = [];
+  const raceDb = {
+    leaderboardTracks: async () => rows,
+    seedLeaderboardTracks: async () => { throw new Error('mock data is never copied to the site'); },
+    registeredNames: async () => null,
+    qualifyingEvents: async () => [],
+  };
+  const logs = [];
+  await runUpdate({ env: env('2026-12-10T00:00:00Z'), config, store, raceDb, registry: null, log: (m) => logs.push(m) });
+  assert.deepEqual((await store.get('meta')).tracks.map((t) => t.id), [1001], 'empty table: config tracks');
+
+  rows = [
+    { track_id: 1001, name: 'A', official: true, race_mode: 6, quad_class: null, removed_at: '2026-12-10T00:05:00Z' },
+    { track_id: 2002, name: 'Custom', official: false, race_mode: 3, quad_class: null, removed_at: null },
+  ];
+  await runUpdate({ env: env('2026-12-10T00:10:00Z'), config, store, raceDb, registry: null, log: () => {} });
+  const meta = await store.get('meta');
+  assert.deepEqual(meta.tracks.map((t) => t.id), [2002], 'removed tracks are skipped');
+  assert.equal(meta.tracks[0].raceModeLabel, '1 lap');
+  assert.equal(meta.tracks[0].official, false);
+  assert.ok(await store.get('track:1001'), 'a removed track keeps its saved leaderboard');
+
+  rows[1].race_mode = 6;
+  const log2 = [];
+  await runUpdate({ env: env('2026-12-10T00:20:00Z'), config, store, raceDb, registry: null, log: (m) => log2.push(m) });
+  assert.ok(log2.some((m) => /options changed/.test(m)), 'changing laps starts the board fresh');
 });

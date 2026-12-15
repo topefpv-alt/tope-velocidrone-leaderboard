@@ -21,20 +21,47 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
 
   // The official track list (names, sceneries) changes rarely: keep it for a day.
   let trackInfo = new Map();
+  let models = [];
   if (source.getTrackInfo) {
     const cached = await store.get('vd-catalog');
-    if (cached?.source === source.name && Date.parse(now) - Date.parse(cached.fetchedAt) < 864e5) trackInfo = new Map(cached.tracks);
-    else {
+    if (cached?.source === source.name && cached.models && Date.parse(now) - Date.parse(cached.fetchedAt) < 864e5) {
+      trackInfo = new Map(cached.tracks);
+      models = cached.models;
+    } else {
       try {
         trackInfo = await source.getTrackInfo(config);
-        await store.setMany({ 'vd-catalog': { source: source.name, fetchedAt: now, tracks: [...trackInfo] } });
+        if (source.getModels) {
+          try {
+            models = await source.getModels();
+            log(`Quad classes: ${describeClasses(models)}`);
+          } catch (e) { log(`Quad list unavailable: ${e.message}`); }
+        }
+        await store.setMany({ 'vd-catalog': { source: source.name, fetchedAt: now, tracks: [...trackInfo], models } });
       } catch (e) {
         log(`Track list unavailable: ${e.message}`);
-        if (cached) trackInfo = new Map(cached.tracks);
+        if (cached) { trackInfo = new Map(cached.tracks); models = cached.models || []; }
       }
     }
   }
-  const tracks = resolveTracks(config.tracks, trackInfo, source.name, log);
+  // Leaderboard tracks: managed on the site (Admin → Leaderboard tracks) once the table exists;
+  // config/tracks.json is the starting list and the fallback.
+  let trackList = config.tracks;
+  let seed = false;
+  if (raceDb?.leaderboardTracks) {
+    try {
+      const rows = await raceDb.leaderboardTracks();
+      if (rows?.some((r) => !r.removed_at)) trackList = rows.filter((r) => !r.removed_at).map(fromDbTrack);
+      else if (rows && !rows.length) seed = true;
+      else if (rows) log('Every leaderboard track is removed: using config/tracks.json until an admin restores one.');
+    } catch (e) { log(`! Leaderboard tracks: ${e.message}. Using config/tracks.json.`); }
+  }
+  const tracks = resolveTracks(trackList, trackInfo, source.name, log, models);
+  if (seed && source.name !== 'mock' && tracks.length) {
+    try {
+      await raceDb.seedLeaderboardTracks(tracks.map((t, i) => toDbTrack(t, i)));
+      log(`Copied ${tracks.length} tracks from config/tracks.json to the site's leaderboard track list.`);
+    } catch (e) { log(`! Couldn't copy the tracks to the site: ${e.message}`); }
+  }
 
   // Only registered league pilots (approved members, by VelociDrone name) are kept.
   if (registry === undefined) registry = raceDb ? await raceDb.registeredNames() : null;
@@ -52,8 +79,17 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
 
   for (const t of tracks) {
     const info = trackInfo.get(Number(t.id)) || {};
-    const track = { id: t.id, name: info.name || t.name || `Track ${t.id}`, scenery: info.scenery || t.scenery || null, ...(t.raceMode ? { raceMode: t.raceMode } : {}), ...(t.official != null ? { official: t.official } : {}) };
-    const prev = await store.get(`track:${t.id}`);
+    const track = {
+      id: t.id, name: info.name || t.name || `Track ${t.id}`, scenery: info.scenery || t.scenery || null,
+      ...(t.raceMode ? { raceMode: t.raceMode } : {}), ...(t.official != null ? { official: t.official } : {}),
+      ...(t.classModelId ? { classModelId: t.classModelId, quadClass: t.quadClass || null } : {}),
+    };
+    // Same track, other options (laps, class, custom flag): a different leaderboard, so start a new baseline.
+    track.filterKey = [track.raceMode ?? config.raceMode ?? 6, (track.official ?? config.officialTracks ?? true) ? 1 : 0, track.classModelId ?? 0].join('|');
+    track.raceModeLabel = RACE_MODES[track.raceMode ?? config.raceMode ?? 6] || null;
+    const stored = await store.get(`track:${t.id}`);
+    const prev = stored && (stored.summary?.filterKey ?? track.filterKey) === track.filterKey ? stored : null;
+    if (stored && !prev) log(`${track.name}: options changed, starting this leaderboard fresh.`);
     let rows;
     try {
       const all = await source.getLeaderboard(track, config);
@@ -62,7 +98,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
     } catch (e) {
       failures++;
       log(`! ${track.name}: ${e.message}`);
-      if (prev) boards.push({ track: prev.summary, rows: prev.rows });
+      if (stored) boards.push({ track: stored.summary, rows: stored.rows });
       continue;
     }
     // A pilot who just registered shows up with an old time: that's not news.
@@ -109,9 +145,11 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
  * Tracks come from config/tracks.json, by id or by name ("find": "Split-S").
  * A name is looked up in VelociDrone's official track list; the mock source uses "mockId".
  */
-export function resolveTracks(list, catalog, sourceName, log = () => {}) {
+export function resolveTracks(list, catalog, sourceName, log = () => {}, models = []) {
   const out = [];
-  for (const t of list || []) {
+  for (const raw of list || []) {
+    const t = withClass(raw, models, sourceName, log);
+    if (!t) continue;
     if (sourceName === 'mock') {
       if (t.mockId != null || t.id != null) out.push({ ...t, id: t.mockId ?? t.id, name: t.name || t.find });
       continue;
@@ -124,6 +162,42 @@ export function resolveTracks(list, catalog, sourceName, log = () => {}) {
   }
   return out;
 }
+
+/**
+ * "quadClass": "<class>" in config/tracks.json limits a track to one quad class.
+ * VelociDrone filters by the class of a model, so pick any model of that class.
+ */
+function withClass(t, models, sourceName, log) {
+  if (!t.quadClass || t.classModelId || sourceName === 'mock') return t;
+  const want = normName(t.quadClass);
+  const m = models.find((x) => normName(x.quadClass) === want);
+  if (!m) {
+    log(`! ${t.name || t.find}: no quad class called "${t.quadClass}". Known classes: ${describeClasses(models) || 'none loaded'}. Skipping this track.`);
+    return null;
+  }
+  return { ...t, classModelId: m.id };
+}
+
+export function describeClasses(models) {
+  const byClass = new Map();
+  for (const m of models) {
+    const k = m.quadClass ?? '(none)';
+    if (!byClass.has(k)) byClass.set(k, []);
+    byClass.get(k).push(m.name);
+  }
+  return [...byClass].map(([k, names]) => `${k} (${names.length}: ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''})`).join('; ');
+}
+
+export const RACE_MODES = { 3: '1 lap', 6: '3 laps', 10: 'Weekly time trial' };
+
+const fromDbTrack = (r) => ({
+  id: Number(r.track_id), name: r.name, official: r.official, raceMode: r.race_mode,
+  ...(r.quad_class ? { quadClass: r.quad_class } : {}),
+});
+const toDbTrack = (t, i) => ({
+  track_id: Number(t.id), name: String(t.name || `Track ${t.id}`).slice(0, 80), official: t.official ?? true,
+  race_mode: t.raceMode ?? 6, quad_class: t.quadClass || null, sort: i,
+});
 
 export const normName = (s) => String(s ?? '').trim().toLowerCase();
 

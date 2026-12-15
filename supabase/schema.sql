@@ -511,8 +511,70 @@ $storage$;
 drop policy if exists "read site data" on public.site_data;
 create policy "read site data" on public.site_data for select using (key <> 'notify-queue');
 
+-- ---------------------------------------------------------------- leaderboard tracks
+-- Which VelociDrone tracks get a leaderboard. Race managers and admins add and edit them;
+-- only admins remove them, and "remove" only sets removed_at, so a track (and its saved
+-- leaderboard) can be restored. Nobody can delete rows through the API.
+create table if not exists public.leaderboard_tracks (
+  track_id integer primary key check (track_id > 0),
+  name text not null check (char_length(btrim(name)) between 1 and 80),
+  official boolean not null default true,
+  race_mode integer not null default 6 check (race_mode in (3, 6, 10)),
+  quad_class text check (quad_class is null or char_length(quad_class) between 1 and 60),
+  sort integer not null default 0,
+  added_by uuid references auth.users (id) on delete set null,
+  removed_at timestamptz,
+  removed_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create or replace function public.guard_leaderboard_track() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.removed_at := null; new.removed_by := null;
+    new.added_by := auth.uid();
+  else
+    if new.track_id <> old.track_id then raise exception 'The track id of a leaderboard can''t change. Add the other track instead.'; end if;
+    new.added_by := old.added_by; new.created_at := old.created_at;
+    if new.removed_at is distinct from old.removed_at then
+      if auth.uid() is not null and not public.is_admin() then
+        raise exception 'Only an admin can remove or restore a leaderboard track.';
+      end if;
+      new.removed_by := case when new.removed_at is null then null else auth.uid() end;
+    else
+      new.removed_by := old.removed_by;
+    end if;
+    new.updated_at := now();
+  end if;
+  new.name := btrim(new.name);
+  -- VelociDrone allows 6 leaderboard reads a minute: keep every update run short.
+  if new.removed_at is null and (select count(*) from public.leaderboard_tracks t
+      where t.removed_at is null and t.track_id <> new.track_id) >= 12 then
+    raise exception 'At most 12 leaderboard tracks at a time. Ask an admin to remove one first.';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists leaderboard_tracks_guard on public.leaderboard_tracks;
+create trigger leaderboard_tracks_guard before insert or update on public.leaderboard_tracks
+  for each row execute function public.guard_leaderboard_track();
+
+alter table public.leaderboard_tracks enable row level security;
+drop policy if exists "read leaderboard tracks" on public.leaderboard_tracks;
+create policy "read leaderboard tracks" on public.leaderboard_tracks for select using (true);
+drop policy if exists "race managers add leaderboard tracks" on public.leaderboard_tracks;
+create policy "race managers add leaderboard tracks" on public.leaderboard_tracks for insert
+  with check (public.can_run_races());
+drop policy if exists "race managers edit leaderboard tracks" on public.leaderboard_tracks;
+-- Race managers edit tracks that are on the board; removed ones are for admins to restore.
+create policy "race managers edit leaderboard tracks" on public.leaderboard_tracks for update
+  using (public.is_admin() or (public.can_run_races() and removed_at is null))
+  with check (public.can_run_races());
+
 -- Trigger functions are never called directly; the invite functions only by logged-in users.
-revoke execute on function public.handle_new_user(), public.guard_profile(), public.guard_entry(), public.touch_updated_at() from public, anon, authenticated;
+revoke execute on function public.handle_new_user(), public.guard_profile(), public.guard_entry(), public.touch_updated_at(), public.guard_leaderboard_track() from public, anon, authenticated;
 revoke execute on function public.respond_team_invite(uuid, boolean), public.cancel_team_invite(uuid), public.remove_from_team(uuid) from public, anon;
 grant execute on function public.respond_team_invite(uuid, boolean), public.cancel_team_invite(uuid), public.remove_from_team(uuid) to authenticated;
 revoke execute on function public.hand_over_team_manager(uuid), public.review_team_request(uuid, boolean), public.cancel_team_request(uuid), public.set_team_logo(uuid, text), public.can_upload_logo(text) from public, anon;
@@ -524,12 +586,14 @@ grant execute on function public.hand_over_team_manager(uuid), public.review_tea
 -- policies above decide which rows. Nothing here widens what the policies allow.
 grant usage on schema public to anon, authenticated, service_role;
 revoke all on public.teams, public.profiles, public.member_private, public.events, public.event_pilots,
-  public.team_invites, public.team_requests, public.site_data from anon, authenticated;
+  public.team_invites, public.team_requests, public.site_data, public.leaderboard_tracks from anon, authenticated;
 -- Visitors: read only.
-grant select on public.teams, public.profiles, public.events, public.event_pilots, public.site_data to anon;
+grant select on public.teams, public.profiles, public.events, public.event_pilots, public.site_data, public.leaderboard_tracks to anon;
 -- Logged-in members: read, plus the writes their policies allow.
 grant select on public.teams, public.profiles, public.member_private, public.events, public.event_pilots,
-  public.team_invites, public.team_requests, public.site_data to authenticated;
+  public.team_invites, public.team_requests, public.site_data, public.leaderboard_tracks to authenticated;
+-- Leaderboard tracks: add and edit only; "remove" is an update (admins), never a delete.
+grant insert, update on public.leaderboard_tracks to authenticated;
 grant update on public.profiles to authenticated;
 grant insert, update, delete on public.teams, public.events, public.event_pilots to authenticated;
 grant insert on public.team_invites, public.team_requests to authenticated;

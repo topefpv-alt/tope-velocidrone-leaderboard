@@ -102,7 +102,7 @@ The leaderboards use mock data until you have a VelociDrone API token (VelociDro
 
 1. Add the secret `VELOCIDRONE_TOKEN`.
 2. Set the variable `VD_SOURCE` to `velocidrone`.
-3. List the tracks in [`config/tracks.json`](config/tracks.json), by name (`"find": "Split-S"`, looked up in the official track list) or by id (`"id": 1699`). A track can set its own `raceMode` (3 = 1 lap, 6 = 3 laps, 10 = weekly time trial) and `"official": false` for user tracks.
+3. Manage the leaderboard tracks on the site under **Admin → Leaderboard tracks**: official or custom track, 1 or 3 laps, open class or one quad class. Race managers can add and edit; only admins remove, and a removed track keeps its data and can be restored. The first update after `schema.sql` copies the starting list from [`config/tracks.json`](config/tracks.json); until then that file is used. In the file, list tracks by name (`"find": "Split-S"`, looked up in the official track list) or by id (`"id": 1699`). A track can set its own `raceMode` (3 = 1 lap, 6 = 3 laps, 10 = weekly time trial) and `"official": false` for user tracks.
 
 Leaderboards list **registered FRL pilots only**: approved members, matched by the VelociDrone name on their profile (each name can belong to one member). A pilot who registers later appears with their existing time, without a "new result" post. Until Supabase is connected there are no members to match, so the build snapshot shows everyone.
 

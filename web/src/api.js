@@ -133,6 +133,21 @@ function createSupabaseBackend(sb) {
     async reviewTeamRequest(id, approve) { return must(await sb.rpc('review_team_request', { request: id, approve })); },
     async cancelTeamRequest(id) { must(await sb.rpc('cancel_team_request', { request: id })); },
 
+    // Leaderboard tracks: race managers add and edit; only admins remove (kept, restorable).
+    async leaderboardTracks() { return must(await sb.from('leaderboard_tracks').select('*').order('sort').order('created_at')); },
+    async addLeaderboardTrack(t) {
+      const { error } = await sb.from('leaderboard_tracks').insert(t);
+      if (error) throw new Error(/duplicate key/i.test(error.message) ? 'That track is already on the list. If it was removed, an admin can restore it.' : error.message);
+    },
+    async updateLeaderboardTrack(trackId, patch) {
+      const rows = must(await sb.from('leaderboard_tracks').update(patch).eq('track_id', trackId).select('track_id'));
+      if (!rows.length) throw new Error("That track couldn't be changed. Removed tracks can only be restored by an admin.");
+    },
+    async setLeaderboardTrackRemoved(trackId, removed) {
+      const rows = must(await sb.from('leaderboard_tracks').update({ removed_at: removed ? new Date().toISOString() : null }).eq('track_id', trackId).select('track_id'));
+      if (!rows.length) throw new Error('Only an admin can remove or restore a leaderboard track.');
+    },
+
     async events() { return must(await sb.from('events').select('*, event_pilots(*)').order('starts_at')).map(fromRow); },
     async event(id) { const r = must(await sb.from('events').select('*, event_pilots(*)').eq('id', id).maybeSingle()); return r && fromRow(r); },
     async saveEvent(ev) {

@@ -59,9 +59,16 @@ export function createVelocidroneSource({ token, baseUrl = LEADERBOARD_BASE, cat
         race_mode: String(track.raceMode ?? config.raceMode ?? 6),
         protected_track_value: (track.official ?? config.officialTracks ?? true) ? '1' : '0',
       };
+      // One quad class only: VelociDrone looks up the class of the given model.
+      if (track.classModelId) { q.quad_class = '1'; q.model_id = String(track.classModelId); }
       if (createdAfter) q.created_after = toMysql(createdAfter);
       const json = await call(baseUrl, 'leaderboard', { post_data: new URLSearchParams(q).toString() });
       return (json.tracktimes || []).map(normalizeRow).filter((r) => r.pilot && Number.isFinite(r.time));
+    },
+    /** Quads and their class, for "quadClass" in config/tracks.json. */
+    async getModels() {
+      const json = await call(catalogUrl, 'get-models');
+      return (json.models || []).map((m) => ({ id: Number(m.model_id), name: m.model_name, quadClass: m.quad_class == null ? null : String(m.quad_class) }));
     },
     async getTrackInfo() {
       const tracks = await call(catalogUrl, 'get-official-tracks');

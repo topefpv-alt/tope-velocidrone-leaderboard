@@ -59,6 +59,7 @@ export function trackSpec(ev, trackId, knownTracks = []) {
     name: ev.trackName || known.name || `Track ${trackId}`,
     ...(official != null ? { official } : {}),
     ...(known.raceMode ? { raceMode: known.raceMode } : {}),
+    ...(known.classModelId ? { classModelId: known.classModelId } : {}),
   };
 }
 
@@ -116,6 +117,21 @@ export function supabaseRaceDb(url, key, fetchImpl = fetch) {
     return res.status === 204 ? null : res.json();
   }
   return {
+    /** Leaderboard tracks managed on the site; null when the table doesn't exist yet. */
+    async leaderboardTracks() {
+      const res = await fetchImpl(`${base}/leaderboard_tracks?select=*&order=sort.asc,created_at.asc`, { headers });
+      if (res.status === 404) return null;
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        if (/PGRST205|42P01|does not exist|Could not find the table/i.test(text)) return null;
+        throw new Error(`Supabase read leaderboard tracks: HTTP ${res.status} ${text}`);
+      }
+      return res.json();
+    },
+    /** First run with the table: copy the tracks from config/tracks.json into it. */
+    async seedLeaderboardTracks(rows) {
+      await call('leaderboard_tracks?on_conflict=track_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(rows) }, 'seed leaderboard tracks');
+    },
     async qualifyingEvents() {
       const rows = await call(
         'events?select=id,name,track_id,track_name,settings,qualifying_status,event_pilots(id,name,seed_time,profiles(velocidrone_name))'

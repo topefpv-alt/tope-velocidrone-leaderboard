@@ -95,6 +95,13 @@ export function createDemoBackend() {
   const wait = (v) => new Promise((res) => setTimeout(() => res(clone(v)), 60));
   const find = (list, id) => { const x = list.find((i) => i.id === id); if (!x) throw new Error('Not found'); return x; };
   const cache = new Map();
+  const demoSiteData = async (key) => {
+    if (!cache.has(key)) {
+      const file = key.replace(/[^a-z0-9-]+/gi, '_');
+      cache.set(key, fetch(`demo/${file}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+    }
+    return clone(await cache.get(key));
+  };
 
   return {
     demo: true,
@@ -120,13 +127,7 @@ export function createDemoBackend() {
     async signOut() { localStorage.removeItem(SESSION); notify(); },
     async resetDemo() { localStorage.removeItem(KEY); localStorage.removeItem(SESSION); db = null; notify(); },
 
-    async siteData(key) {
-      if (!cache.has(key)) {
-        const file = key.replace(/[^a-z0-9-]+/gi, '_');
-        cache.set(key, fetch(`demo/${file}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
-      }
-      return clone(await cache.get(key));
-    },
+    siteData: demoSiteData,
 
     async profiles() { return wait(load().profiles); },
     async privateInfo() { return wait(load().profiles.map((p) => ({ id: p.id, discord_name: p.discord_name }))); },
@@ -193,6 +194,27 @@ export function createDemoBackend() {
       save(); notify(); return team.id;
     },
     async cancelTeamRequest(id) { const r = find(load().requests || [], id); r.status = 'cancelled'; save(); },
+    async leaderboardTracks() {
+      const d = load();
+      if (!d.lbTracks) {
+        const meta = await demoSiteData('meta');
+        d.lbTracks = (meta?.tracks || []).map((t, i) => ({ track_id: Number(t.id), name: t.name, official: t.official ?? true, race_mode: t.raceMode ?? 6, quad_class: t.quadClass || null, sort: i, removed_at: null, created_at: new Date().toISOString() }));
+        save();
+      }
+      return wait(d.lbTracks);
+    },
+    async addLeaderboardTrack(t) {
+      const d = load(); d.lbTracks ||= [];
+      if (d.lbTracks.some((x) => x.track_id === Number(t.track_id))) throw new Error('That track is already on the list. If it was removed, an admin can restore it.');
+      if (d.lbTracks.filter((x) => !x.removed_at).length >= 12) throw new Error('At most 12 leaderboard tracks at a time. Ask an admin to remove one first.');
+      d.lbTracks.push({ sort: 0, ...t, track_id: Number(t.track_id), removed_at: null, created_at: new Date().toISOString() }); save(); return wait(null);
+    },
+    async updateLeaderboardTrack(trackId, patch) { const x = (load().lbTracks || []).find((t) => t.track_id === trackId); if (!x || x.removed_at) throw new Error("That track couldn't be changed."); Object.assign(x, patch); save(); return wait(null); },
+    async setLeaderboardTrackRemoved(trackId, removed) {
+      const me = load().profiles.find((p) => p.id === localStorage.getItem(SESSION));
+      if (!me?.roles?.includes('admin')) throw new Error('Only an admin can remove or restore a leaderboard track.');
+      const x = (load().lbTracks || []).find((t) => t.track_id === trackId); x.removed_at = removed ? new Date().toISOString() : null; save(); return wait(null);
+    },
     async deleteTeam(id) { const d = load(); d.teams = d.teams.filter((t) => t.id !== id); d.profiles.forEach((p) => { if (p.team_id === id) p.team_id = null; }); save(); },
 
     async events() { return wait([...load().events].sort((a, b) => a.startsAt.localeCompare(b.startsAt))); },

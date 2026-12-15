@@ -6,6 +6,7 @@ import { useAsync, dateTime, relTime } from '../lib.js';
 import { Avatar, ErrorBox, Loading, StatusBadge, TeamLogo } from '../components/ui.jsx';
 import { FORMATS } from '../../../engine/index.js';
 import { ROLES, hasRole } from '../roles.jsx';
+import AdminTracks from './AdminTracks.jsx';
 
 export default function Admin() {
   const auth = useAuth();
@@ -19,10 +20,12 @@ export default function Admin() {
       <div className="tabs" role="tablist">
         {auth.admin && <button role="tab" aria-selected={tab === 'members'} onClick={() => setTab('members')}>Members{pending.data ? ` (${pending.data} waiting)` : ''}</button>}
         <button role="tab" aria-selected={tab === 'races'} onClick={() => setTab('races')}>Races</button>
+        <button role="tab" aria-selected={tab === 'tracks'} onClick={() => setTab('tracks')}>Leaderboard tracks</button>
         {auth.admin && <button role="tab" aria-selected={tab === 'teams'} onClick={() => setTab('teams')}>Teams{requests.data ? ` (${requests.data} request${requests.data > 1 ? 's' : ''})` : ''}</button>}
       </div>
       {tab === 'members' && auth.admin && <Members />}
       {tab === 'races' && <Races />}
+      {tab === 'tracks' && <AdminTracks />}
       {tab === 'teams' && auth.admin && <TeamsAdmin />}
     </>
   );
