@@ -95,6 +95,7 @@ function Shell() {
           <span>Failsafe Racing League · FRL</span>
           <span>Leaderboard data from VelociDrone</span>
           <span>Not affiliated with VelociDrone or Bat Cave Games</span>
+          <span className="dim" title="Site version">build {(import.meta.env.VITE_BUILD || 'dev').slice(0, 7)}</span>
         </div>
       </footer>
     </>
