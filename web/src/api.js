@@ -11,6 +11,22 @@ const url = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '')
 const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
 export const DEMO = !(url && anonKey);
 
+// A failed Discord login comes back as ?error_description=… (or in the #hash): keep it to show.
+function readAuthError() {
+  if (typeof window === 'undefined') return null;
+  const q = new URLSearchParams(window.location.search);
+  const h = new URLSearchParams(window.location.hash.replace(/^#\/?/, ''));
+  const msg = q.get('error_description') || h.get('error_description') || q.get('error') || null;
+  if (msg) {
+    const clean = new URL(window.location.href);
+    ['error', 'error_code', 'error_description'].forEach((k) => clean.searchParams.delete(k));
+    window.history.replaceState(null, '', clean.pathname + clean.search + (h.get('error') ? '#/' : clean.hash));
+  }
+  return msg ? msg.replace(/\+/g, ' ') : null;
+}
+let authError = readAuthError();
+export const takeAuthError = () => { const e = authError; authError = null; return e; };
+
 export const api = DEMO ? createDemoBackend() : createSupabaseBackend(createClient(url, anonKey, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } }));
 
 // Team logos: small PNG/JPEG/WebP files in the public "team-logos" bucket (demo: data URLs).
@@ -31,7 +47,17 @@ function createSupabaseBackend(sb) {
   return {
     demo: false,
     async session() {
+      // The ?code= from Discord is exchanged while the client starts; keep its error if it fails.
+      const init = await sb.auth.initialize();
+      if (init?.error && !authError) authError = init.error.message;
       const { data } = await sb.auth.getSession();
+      const here = new URL(window.location.href);
+      if (here.searchParams.has('code')) {
+        // A code that was never exchanged: the login started in another browser or an old copy of the page.
+        if (!data.session && !authError) authError = 'The login could not be finished in this browser. Press Log in again on this page.';
+        here.searchParams.delete('code');
+        window.history.replaceState(window.history.state, '', here.toString());
+      }
       const user = data.session?.user;
       if (!user) return null;
       const profile = must(await sb.from('profiles').select('*').eq('id', user.id).maybeSingle());

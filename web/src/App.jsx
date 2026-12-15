@@ -1,8 +1,8 @@
 import logo from './assets/frl-logo.svg';
 import { NavLink, Route, Routes, Link, useLocation } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './auth.jsx';
-import { api, DEMO } from './api.js';
+import { api, DEMO, takeAuthError } from './api.js';
 import { Avatar } from './components/ui.jsx';
 import Home from './pages/Home.jsx';
 import Tracks from './pages/Tracks.jsx';
@@ -36,8 +36,16 @@ function Shell() {
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   const invites = useAsync(() => (auth.approved ? api.invites() : []), [auth.approved, auth.profile?.team_id, pathname]);
   const myInvites = (invites.data || []).filter((i) => i.profile_id === auth.profile?.id).length;
+  const [loginError, setLoginError] = useState(null);
+  useEffect(() => { if (!auth.loading) { const e = takeAuthError(); if (e) setLoginError(e); } }, [auth.loading]);
   return (
     <>
+      {loginError && (
+        <div className="demo-bar" style={{ background: 'rgba(255,46,136,.18)', color: '#ffd1e4' }}>
+          Discord login failed: {loginError}
+          <button onClick={() => setLoginError(null)}>Close</button>
+        </div>
+      )}
       {DEMO && (
         <div className="demo-bar">
           Demo mode · fake data and fake login until Supabase is connected
