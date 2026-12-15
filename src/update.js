@@ -82,7 +82,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
     const track = {
       id: t.id, name: info.name || t.name || `Track ${t.id}`, scenery: info.scenery || t.scenery || null,
       ...(t.raceMode ? { raceMode: t.raceMode } : {}), ...(t.official != null ? { official: t.official } : {}),
-      ...(t.classModelId ? { classModelId: t.classModelId, quadClass: t.quadClass || null } : {}),
+      ...(t.classModelId ? { classModelId: t.classModelId, quadClass: classLabel(t.quadClass, models) } : {}),
     };
     // Same track, other options (laps, class, custom flag): a different leaderboard, so start a new baseline.
     track.filterKey = [track.raceMode ?? config.raceMode ?? 6, (track.official ?? config.officialTracks ?? true) ? 1 : 0, track.classModelId ?? 0].join('|');
@@ -177,6 +177,14 @@ function withClass(t, models, sourceName, log) {
     return null;
   }
   return { ...t, classModelId: m.id };
+}
+
+/** VelociDrone numbers its quad classes: "Class 9 (TBS Spec)" reads better than "9". */
+export function classLabel(cls, models = []) {
+  if (!cls) return null;
+  const names = models.filter((m) => normName(m.quadClass) === normName(cls)).map((m) => m.name);
+  const base = /^\d+$/.test(String(cls)) ? `Class ${cls}` : String(cls);
+  return names.length ? `${base} (${names.slice(0, 2).join(', ')}${names.length > 2 ? '…' : ''})` : base;
 }
 
 export function describeClasses(models) {

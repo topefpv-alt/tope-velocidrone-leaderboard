@@ -23,7 +23,14 @@ export default function AdminTracks() {
   if (list.error) return <ErrorBox error={list.error} />;
 
   const officialList = (catalog.data?.tracks || []).map(([id, t]) => ({ id: Number(id), name: t.name, scenery: t.scenery }));
-  const classes = [...new Set((catalog.data?.models || []).map((m) => m.quadClass).filter(Boolean))].sort();
+  const models = catalog.data?.models || [];
+  const classes = [...new Set(models.map((m) => m.quadClass).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+  // VelociDrone numbers its classes, so name each by a few of its quads.
+  const classLabel = (c) => {
+    const names = models.filter((m) => m.quadClass === c).map((m) => m.name);
+    const base = /^\d+$/.test(String(c)) ? `Class ${c}` : String(c);
+    return names.length ? `${base}: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` +${names.length - 4} more` : ''}` : base;
+  };
   const run = (p, msg) => { setError(null); setInfo(null); return p.then(() => { setInfo(msg); setEditing(null); list.reload(); }, (e) => { setError(e); throw e; }); };
   const tracks = list.data || [];
   const onBoard = tracks.filter((t) => !t.removed_at);
@@ -43,7 +50,7 @@ export default function AdminTracks() {
           <tbody>
             {onBoard.map((t) => (editing === t.track_id ? (
               <tr key={t.track_id}><td colSpan={5}>
-                <TrackForm initial={{ ...t, quad_class: t.quad_class || '' }} classes={classes} officialList={officialList} editing
+                <TrackForm initial={{ ...t, quad_class: t.quad_class || '' }} classes={classes} classLabel={classLabel} officialList={officialList} editing
                   onCancel={() => setEditing(null)}
                   onSave={(v) => run(api.updateLeaderboardTrack(t.track_id, { name: v.name, official: v.official, race_mode: v.race_mode, quad_class: v.quad_class }), `${v.name} saved.`)} />
               </td></tr>
@@ -52,7 +59,7 @@ export default function AdminTracks() {
                 <td><Link className="link" to={`/tracks/${t.track_id}`}><b>{t.name}</b></Link> <span className="dim small">#{t.track_id}</span></td>
                 <td>{t.official ? 'Official' : 'Custom'}</td>
                 <td>{modeLabel(t.race_mode)}</td>
-                <td>{t.quad_class || 'Open (all quads)'}</td>
+                <td>{t.quad_class ? classLabel(t.quad_class) : 'Open (all quads)'}</td>
                 <td className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
                   <button className="btn ghost small" onClick={() => setEditing(t.track_id)}>Edit</button>
                   {auth.admin && (
@@ -68,7 +75,7 @@ export default function AdminTracks() {
       </div>
 
       <h3 style={{ marginTop: 24 }}>Add a track</h3>
-      <TrackForm initial={EMPTY} classes={classes} officialList={officialList}
+      <TrackForm initial={EMPTY} classes={classes} classLabel={classLabel} officialList={officialList}
         onSave={(v) => run(api.addLeaderboardTrack(v), `${v.name} added. Its leaderboard appears after the next update.`)} />
 
       {removed.length > 0 && (
@@ -81,7 +88,7 @@ export default function AdminTracks() {
                 {removed.map((t) => (
                   <tr key={t.track_id}>
                     <td><b>{t.name}</b> <span className="dim small">#{t.track_id}</span></td>
-                    <td className="muted">{t.official ? 'Official' : 'Custom'} · {modeLabel(t.race_mode)} · {t.quad_class || 'Open'}</td>
+                    <td className="muted">{t.official ? 'Official' : 'Custom'} · {modeLabel(t.race_mode)} · {t.quad_class ? classLabel(t.quad_class) : 'Open'}</td>
                     <td className="muted small">removed {dateTime(t.removed_at)}</td>
                     <td>{auth.admin && <button className="btn ghost small" onClick={() => run(api.setLeaderboardTrackRemoved(t.track_id, false), `${t.name} restored.`).catch(() => {})}>Restore</button>}</td>
                   </tr>
@@ -95,7 +102,7 @@ export default function AdminTracks() {
   );
 }
 
-function TrackForm({ initial, classes, officialList, editing = false, onSave, onCancel }) {
+function TrackForm({ initial, classes, classLabel = String, officialList, editing = false, onSave, onCancel }) {
   const [v, setV] = useState(initial);
   const [find, setFind] = useState('');
   const [error, setError] = useState(null);
@@ -147,7 +154,7 @@ function TrackForm({ initial, classes, officialList, editing = false, onSave, on
         <label className="field">Quad class
           <select value={v.quad_class} onChange={(e) => set('quad_class', e.target.value)}>
             <option value="">Open class (all quads)</option>
-            {classOptions.map((c) => <option key={c} value={c}>{c} only</option>)}
+            {classOptions.map((c) => <option key={c} value={c}>{classLabel(c)} only</option>)}
           </select>
           {!classes.length && <span className="hint">VelociDrone's class list appears here after the next leaderboard update.</span>}
         </label>

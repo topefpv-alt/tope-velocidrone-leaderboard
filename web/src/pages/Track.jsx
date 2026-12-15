@@ -26,7 +26,7 @@ export default function Track() {
 
   return (
     <>
-      <div className="crumbs"><Link to="/tracks">Leaderboards</Link>{t.scenery ? <> / {t.scenery}</> : null} · {t.raceModeLabel || '3 laps'} · {t.quadClass ? `${t.quadClass} class` : 'Open class (all quads)'}{t.official === false ? ' · custom track' : ''}</div>
+      <div className="crumbs"><Link to="/tracks">Leaderboards</Link>{t.scenery ? <> / {t.scenery}</> : null} · {t.raceModeLabel || '3 laps'} · {t.quadClass ? `${t.quadClass} only` : 'Open class (all quads)'}{t.official === false ? ' · custom track' : ''}</div>
       <div className="event-hero">
         <div>
           <h1>{t.name}</h1>
