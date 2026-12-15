@@ -337,4 +337,7 @@ tr.top-1 .rating { color: var(--gold); text-shadow: 0 0 14px rgba(255, 197, 61, 
 .team-logo-fallback { display: inline-grid; place-items: center; flex: none; border-radius: 10px; border: 1.5px solid; font: 700 12px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; font-style: italic; }
 .hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
 .captcha { min-height: 65px; }
-.grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.help { margin-top: 8px; }
+.help summary { cursor: pointer; color: var(--cyan, #3ee0ff); font-size: 13px; }
+.help p, .help ul { margin: 8px 0; }
+.help code { font-size: 12px; word-break: break-all; }

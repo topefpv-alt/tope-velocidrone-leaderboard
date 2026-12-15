@@ -90,3 +90,45 @@ test('custom tracks are read as user tracks', () => {
   assert.equal(trackSpec({ settings: { trackOfficial: false }, trackName: 'My track' }, 999, known).official, false);
   assert.equal(trackSpec({ settings: { trackOfficial: true } }, 41234, known).official, true);
 });
+
+test('a lap beaten after the close still counts at the final read', async () => {
+  const event = { id: 'r2', name: 'TT', format: 'time_trial', trackId: 4242, settings: { qualifying: win }, entries: [{ id: 'e2', name: 'InWindow', vdName: null, seedTime: null }] };
+  const db = fakeDb(event);
+  let board = [{ pilot: 'InWindow', time: 61.5, setAt: '2026-12-12T18:30:00Z' }];
+  const source = { async getLeaderboard() { return board; } };
+  await runQualifying({ db, source, config: {}, now: '2026-12-12T19:00:00Z', log: () => {} });
+  assert.equal(db.seeds.get('e2'), 61.5);
+  // After the close the pilot flies faster; VelociDrone now only shows the new lap.
+  board = [{ pilot: 'InWindow', time: 58.0, setAt: '2026-12-12T21:30:00Z' }];
+  await runQualifying({ db, source, config: {}, now: '2026-12-12T22:00:00Z', log: () => {} });
+  assert.equal(db.seeds.get('e2'), 61.5, 'keeps the in-window lap');
+  assert.equal(db.status.done, true);
+  assert.equal(db.status.laps.e2, '2026-12-12T18:30:00Z');
+});
+
+test('open time trials add registered pilots who set a lap in the window', async () => {
+  const long = { sync: true, autoJoin: true, opensAt: '2026-12-20T08:00:00Z', closesAt: '2027-01-10T15:00:00Z' };
+  const event = { id: 'r3', name: 'Winter TT', format: 'time_trial', trackId: 41234, settings: { qualifying: long }, entries: [] };
+  const db = fakeDb(event);
+  db.registeredProfiles = async () => [
+    { id: 'p1', display_name: 'Alpha', velocidrone_name: 'AlphaVD', team_id: null },
+    { id: 'p2', display_name: 'Bravo', velocidrone_name: 'BravoVD', team_id: null },
+    { id: 'p3', display_name: 'Charlie', velocidrone_name: 'CharlieVD', team_id: null },
+  ];
+  db.addEntries = async (_id, ps) => {
+    const made = ps.map((p) => ({ id: `x-${p.id}`, profile_id: p.id, name: p.display_name }));
+    event.entries.push(...made.map((m, i) => ({ id: m.id, profileId: m.profile_id, name: m.name, vdName: ps[i].velocidrone_name, seedTime: null })));
+    return made;
+  };
+  const board = [
+    { pilot: 'AlphaVD', time: 40.2, setAt: '2026-12-28T12:00:00Z' },
+    { pilot: 'BravoVD', time: 39.9, setAt: '2026-12-01T12:00:00Z' }, // before it opened
+    { pilot: 'Stranger', time: 35.0, setAt: '2026-12-28T12:00:00Z' }, // not an FRL member
+  ];
+  const source = { async getLeaderboard() { return board; } };
+  await runQualifying({ db, source, config: {}, now: '2026-12-28T12:10:00Z', log: () => {} });
+  assert.deepEqual(event.entries.map((e) => e.name), ['Alpha']);
+  assert.equal(db.seeds.get('x-p1'), 40.2);
+  await runQualifying({ db, source, config: {}, now: '2026-12-28T12:20:00Z', log: () => {} });
+  assert.equal(event.entries.length, 1, 'joins once');
+});

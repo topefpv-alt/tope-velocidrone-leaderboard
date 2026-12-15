@@ -20,7 +20,33 @@ export function relTime(iso) {
   for (const [u, ms] of UNITS) if (Math.abs(diff) >= ms) return rtf.format(Math.round(diff / ms), u);
   return 'just now';
 }
-export const dateTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+// Shown in Latvian time (the league's time zone), whoever is looking.
+export const dateTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { timeZone: 'Europe/Riga', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+
+// The league runs on Latvian time: race times are entered and shown in it, wherever the viewer is.
+export const LEAGUE_TZ = 'Europe/Riga';
+const tzFmt = new Intl.DateTimeFormat('en-GB', { timeZone: LEAGUE_TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+const tzParts = (ms) => Object.fromEntries(tzFmt.formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
+/** ISO -> "YYYY-MM-DDTHH:mm" in Latvian time, for <input type="datetime-local">. */
+export function toLeagueInput(iso) {
+  if (!iso) return '';
+  const p = tzParts(Date.parse(iso));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+/** "YYYY-MM-DDTHH:mm" typed as Latvian time -> ISO (handles summer time). */
+export function fromLeagueInput(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(s || '');
+  if (!m) return null;
+  const wanted = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
+  let ms = wanted;
+  for (let i = 0; i < 3; i++) {
+    const p = tzParts(ms);
+    ms += wanted - Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute);
+  }
+  return new Date(ms).toISOString();
+}
+/** A moment in Latvian time, labelled, e.g. "Sat 20 Dec, 10:00 Latvian time". */
+export const leagueTime = (iso) => (iso ? `${new Date(iso).toLocaleString('en-GB', { timeZone: LEAGUE_TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} Latvian time` : '');
 export const dateOnly = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 /** Load async data; returns { data, error, loading, reload }. */

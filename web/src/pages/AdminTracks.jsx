@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAsync, dateTime } from '../lib.js';
 import { ErrorBox, Loading } from '../components/ui.jsx';
+import { TrackIdHelp } from '../components/TrackIdHelp.jsx';
 
 // VelociDrone race modes: the leaderboard keeps one best time per pilot for each.
 const MODES = [[6, '3 laps'], [3, '1 lap'], [10, 'Weekly time trial (3 laps)']];
@@ -120,7 +121,7 @@ function TrackForm({ initial, classes, officialList, editing = false, onSave, on
   const classOptions = v.quad_class && !classes.includes(v.quad_class) ? [...classes, v.quad_class] : classes;
   return (
     <form onSubmit={save} className="card" style={{ padding: 16 }}>
-      <div className="grid-form">
+      <div className="form-grid">
         <label className="field">Type
           <select value={v.official ? 'official' : 'custom'} onChange={(e) => set('official', e.target.value === 'official')}>
             <option value="official">Official VelociDrone track</option>
@@ -151,6 +152,7 @@ function TrackForm({ initial, classes, officialList, editing = false, onSave, on
           {!classes.length && <span className="hint">VelociDrone's class list appears here after the next leaderboard update.</span>}
         </label>
       </div>
+      <TrackIdHelp />
       {editing && <p className="dim small">Changing the laps, class or type starts this leaderboard fresh (the old one stays saved).</p>}
       <ErrorBox error={error} />
       <div className="row" style={{ gap: 8, marginTop: 10 }}>

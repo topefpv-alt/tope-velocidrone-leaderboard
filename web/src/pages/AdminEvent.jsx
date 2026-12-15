@@ -7,7 +7,8 @@ import { buildEvent, FORMATS, settingsFor } from '../../../engine/index.js';
 import { ErrorBox, Loading, StatusBadge } from '../components/ui.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
 
-const toLocal = (iso) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+import { toLeagueInput as toLocal, fromLeagueInput } from '../lib.js';
+import { TrackIdHelp } from '../components/TrackIdHelp.jsx';
 const SETTING_FIELDS = {
   bump_up: [['bracketSize', 'Pilots per bracket', 2, 8], ['bumpCount', 'Bump up from each bracket', 1, 6], ['heatsPerBracket', 'Heats per bracket', 1, 6]],
   single_elim: [['heatSize', 'Pilots per heat', 2, 8], ['advanceCount', 'Advance from each heat', 1, 6]],
@@ -33,7 +34,7 @@ export default function AdminEvent() {
     if (!data.data) return;
     const e = data.data.event;
     const q = e?.settings?.qualifying;
-    const qForm = { sync: !!q?.sync, opensLocal: q?.opensAt ? toLocal(q.opensAt) : '', closesLocal: q?.closesAt ? toLocal(q.closesAt) : '' };
+    const qForm = { sync: !!q?.sync, autoJoin: !!q?.autoJoin, opensLocal: q?.opensAt ? toLocal(q.opensAt) : '', closesLocal: q?.closesAt ? toLocal(q.closesAt) : '' };
     const listed = (id) => data.data.tracks.some((t) => String(t.id) === String(id));
     setForm(e ? {
       ...e, settings: settingsFor(e), startsLocal: toLocal(e.startsAt), q: qForm,
@@ -41,7 +42,7 @@ export default function AdminEvent() {
     } : {
       q: qForm, trackOther: false, trackCustom: true,
       name: '', description: '', format: 'bump_up', status: 'draft', teamEvent: false, trackId: data.data.tracks[0]?.id || '', trackName: data.data.tracks[0]?.name || '',
-      settings: { ...FORMATS.bump_up.defaults }, startsLocal: toLocal(new Date(Date.now() + 3 * 864e5).setMinutes(0, 0, 0)),
+      settings: { ...FORMATS.bump_up.defaults }, startsLocal: toLocal(new Date(new Date(Date.now() + 3 * 864e5).setMinutes(0, 0, 0)).toISOString()),
     });
   }, [data.data]);
 
@@ -69,18 +70,19 @@ export default function AdminEvent() {
     let qualifyingStatus;
     if (form.q.sync) {
       if (!form.trackId) return setError('Pick the track for qualifying.');
-      if (!form.q.opensLocal || !form.q.closesLocal) return setError('Set when qualifying opens and closes.');
-      const opensAt = new Date(form.q.opensLocal).toISOString();
-      const closesAt = new Date(form.q.closesLocal).toISOString();
-      if (closesAt <= opensAt) return setError('Qualifying has to close after it opens.');
-      numeric.qualifying = { sync: true, opensAt, closesAt };
+      const what = form.format === 'time_trial' ? 'The time trial' : 'Qualifying';
+      const opensAt = fromLeagueInput(form.q.opensLocal);
+      const closesAt = fromLeagueInput(form.q.closesLocal);
+      if (!opensAt || !closesAt) return setError(`Set when ${what.toLowerCase()} opens and closes.`);
+      if (closesAt <= opensAt) return setError(`${what} has to close after it opens.`);
+      numeric.qualifying = { sync: true, opensAt, closesAt, ...(form.format === 'time_trial' && form.q.autoJoin ? { autoJoin: true } : {}) };
       const old = event?.settings?.qualifying;
       // A new window (or a new track) starts the sync again.
       if (!old?.sync || old.opensAt !== opensAt || old.closesAt !== closesAt || String(event?.trackId) !== String(form.trackId)) qualifyingStatus = null;
     } else if (event?.settings?.qualifying) {
       qualifyingStatus = null;
     }
-    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: new Date(form.startsLocal).toISOString(), trackId: form.trackId ? Number(String(form.trackId).trim()) : null, trackName: track?.name || (form.trackOther ? (form.trackName || '').trim().slice(0, 80) || null : null), teamEvent: form.teamEvent, settings: numeric, ...(qualifyingStatus !== undefined ? { qualifyingStatus } : {}) };
+    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: fromLeagueInput(form.startsLocal) || new Date().toISOString(), trackId: form.trackId ? Number(String(form.trackId).trim()) : null, trackName: track?.name || (form.trackOther ? (form.trackName || '').trim().slice(0, 80) || null : null), teamEvent: form.teamEvent, settings: numeric, ...(qualifyingStatus !== undefined ? { qualifyingStatus } : {}) };
     try {
       if (!isNew && event.format !== form.format && Object.keys(event.results || {}).length && !confirm('Changing the format makes existing heat results meaningless. Continue?')) return;
       const savedEv = await api.saveEvent(payload);
@@ -109,7 +111,7 @@ export default function AdminEvent() {
               {Object.entries(FORMATS).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
             </select>
           </label>
-          <label className="field">Starts<input type="datetime-local" value={form.startsLocal} onChange={(e) => set('startsLocal', e.target.value)} /></label>
+          <label className="field">Starts (Latvian time)<input type="datetime-local" value={form.startsLocal} onChange={(e) => set('startsLocal', e.target.value)} /></label>
           <label className="field">Status
             <select value={form.status} onChange={(e) => set('status', e.target.value)}>
               <option value="draft">Draft (admins only)</option>
@@ -132,6 +134,7 @@ export default function AdminEvent() {
             <label className="field">Track name<input value={form.trackName || ''} maxLength={80} onChange={(e) => set('trackName', e.target.value)} placeholder="e.g. ER LEVEL 5 LAP" /></label>
             <label className="row" style={{ cursor: 'pointer', alignSelf: 'end', paddingBottom: 10 }}><input type="checkbox" checked={!!form.trackCustom} onChange={(e) => set('trackCustom', e.target.checked)} /> Custom (user-made) track</label>
           </>)}
+          <div style={{ gridColumn: '1 / -1' }}><TrackIdHelp open={!!form.trackOther} /></div>
           {SETTING_FIELDS[form.format].map(([k, label, min, max]) => (
             <label className="field" key={k}>{label}<input type="number" min={min} max={max} value={form.settings[k]} onChange={(e) => setSetting(k, e.target.value)} /></label>
           ))}
@@ -142,15 +145,21 @@ export default function AdminEvent() {
         <label className="field" style={{ marginTop: 14 }}>Description<textarea rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder={FORMATS[form.format].blurb} /></label>
         <label className="row" style={{ marginTop: 14, cursor: 'pointer' }}><input type="checkbox" checked={form.teamEvent} onChange={(e) => set('teamEvent', e.target.checked)} /> Team race: every finish also scores for the pilot's team</label>
         <div className="qual-box">
-          <label className="row" style={{ cursor: 'pointer' }}><input type="checkbox" checked={form.q.sync} onChange={(e) => set('q', { ...form.q, sync: e.target.checked })} /> <b>Automatic qualifying</b> from the VelociDrone leaderboard of the race track</label>
+          <label className="row" style={{ cursor: 'pointer' }}><input type="checkbox" checked={form.q.sync} onChange={(e) => set('q', { ...form.q, sync: e.target.checked })} /> {form.format === 'time_trial'
+            ? <><b>Time trial window:</b> open and close at set times (hours, days or weeks); times come from the VelociDrone leaderboard of the race track</>
+            : <><b>Automatic qualifying</b> from the VelociDrone leaderboard of the race track</>}</label>
           {form.q.sync && (
             <>
               <div className="form-grid" style={{ marginTop: 12 }}>
-                <label className="field">Qualifying opens<input type="datetime-local" value={form.q.opensLocal} onChange={(e) => set('q', { ...form.q, opensLocal: e.target.value })} /></label>
-                <label className="field">Qualifying closes<input type="datetime-local" value={form.q.closesLocal} onChange={(e) => set('q', { ...form.q, closesLocal: e.target.value })} /></label>
+                <label className="field">{form.format === 'time_trial' ? 'Opens' : 'Qualifying opens'} (Latvian time)<input type="datetime-local" value={form.q.opensLocal} onChange={(e) => set('q', { ...form.q, opensLocal: e.target.value })} /></label>
+                <label className="field">{form.format === 'time_trial' ? 'Closes' : 'Qualifying closes'} (Latvian time)<input type="datetime-local" value={form.q.closesLocal} onChange={(e) => set('q', { ...form.q, closesLocal: e.target.value })} /></label>
               </div>
+              {form.format === 'time_trial' && (
+                <label className="row" style={{ cursor: 'pointer', marginTop: 10 }}><input type="checkbox" checked={form.q.autoJoin} onChange={(e) => set('q', { ...form.q, autoJoin: e.target.checked })} /> Every registered FRL pilot takes part automatically: anyone who sets a lap in the window is added, no sign-up needed</label>
+              )}
               <p className="dim small" style={{ marginTop: 10 }}>
-                While qualifying is open the site reads the track's leaderboard about every 10 minutes and uses each signed-up pilot's lap as their {form.format === 'time_trial' ? 'time' : 'seed time'}, matched by VelociDrone name. Only laps set inside the window count. After it closes the site reads once more, then stops.
+                {form.format === 'time_trial' && 'Fastest lap set inside the window wins. When it closes, the site reads the leaderboard one last time and the results are final: laps after the close never count. '}
+                While {form.format === 'time_trial' ? 'the window' : 'qualifying'} is open the site reads the track's leaderboard about every 10 minutes and uses each signed-up pilot's lap as their {form.format === 'time_trial' ? 'time' : 'seed time'}, matched by VelociDrone name. Only laps set inside the window count. After it closes the site reads once more, then stops.
                 VelociDrone keeps one best lap per pilot, so a lap only shows up if it beats that pilot's earlier best on this track. A pilot whose older best is faster gets "No lap in window", never the old time. A fresh track is fairest.
                 While the sync runs it owns this race's times: times typed by hand are replaced. After it finishes you can edit them freely.
               </p>

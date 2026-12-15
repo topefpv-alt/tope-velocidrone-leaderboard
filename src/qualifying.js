@@ -47,6 +47,22 @@ export function pickTimes(entries, rows, { opensAt, closesAt }) {
   return out;
 }
 
+/** Add registered pilots who set a lap inside the window and aren't in the race yet. */
+async function autoJoin(ev, rows, q, profiles, db) {
+  const from = Date.parse(q.opensAt);
+  const to = Date.parse(q.closesAt);
+  const inWindow = new Set(rows.filter((r) => { const at = Date.parse(r.setAt); return at >= from && at <= to; }).map((r) => norm(r.pilot)));
+  const have = new Set(ev.entries.map((e) => e.profileId).filter(Boolean));
+  const join = profiles.filter((p) => p.velocidrone_name && inWindow.has(norm(p.velocidrone_name)) && !have.has(p.id));
+  if (!join.length) return 0;
+  const created = await db.addEntries(ev.id, join);
+  for (const c of created) {
+    const p = join.find((x) => x.id === c.profile_id);
+    ev.entries.push({ id: c.id, profileId: c.profile_id, name: c.name, vdName: p?.velocidrone_name || null, seedTime: null });
+  }
+  return created.length;
+}
+
 /**
  * The track to ask VelociDrone for. A custom (user-made) track needs official: false, set either
  * on the race (settings.trackOfficial) or in config/tracks.json.
@@ -70,6 +86,7 @@ export function trackSpec(ev, trackId, knownTracks = []) {
  */
 export async function runQualifying({ db, source, config, now, rowsByTrack = new Map(), knownTracks = [], log = console.log }) {
   const events = await db.qualifyingEvents();
+  let profiles = null;
   let extra = 0;
   let updated = 0;
   for (const ev of events) {
@@ -91,7 +108,28 @@ export async function runQualifying({ db, source, config, now, rowsByTrack = new
       }
     }
     const q = ev.settings.qualifying;
+    // Open time trials: every registered pilot with a lap in the window joins by themselves.
+    if (q.autoJoin && db.registeredProfiles && db.addEntries) {
+      try {
+        profiles ??= await db.registeredProfiles();
+        const added = await autoJoin(ev, rows, q, profiles, db);
+        if (added) log(`Time trial "${ev.name}": ${added} pilot${added > 1 ? 's' : ''} joined with a lap in the window.`);
+      } catch (e) { log(`Time trial "${ev.name}": couldn't add pilots (${e.message}).`); }
+    }
     const times = pickTimes(ev.entries, rows, q);
+    // A pilot who beat their in-window lap after the close (before this last read) still
+    // keeps the lap we saw inside the window: VelociDrone only keeps their newest best.
+    const seen = ev.qualifyingStatus?.laps || {};
+    const latest = new Map(rows.map((r) => [norm(r.pilot), r]));
+    const closes = Date.parse(q.closesAt);
+    const kept = new Map();
+    for (const e of ev.entries) {
+      if (times.has(e.id) || e.seedTime == null || !seen[e.id]) continue;
+      const at = Date.parse(seen[e.id]);
+      const now = latest.get(norm(e.vdName)) || latest.get(norm(e.name));
+      if (at >= Date.parse(q.opensAt) && at <= closes && now && Date.parse(now.setAt) > closes) kept.set(e.id, { time: e.seedTime, setAt: seen[e.id] });
+    }
+    for (const [id, t] of kept) times.set(id, t);
     // The sync owns the times of this race: a pilot with no lap inside the window
     // has no time, even if their older best on the track is faster.
     let changed = 0;
@@ -134,14 +172,21 @@ export function supabaseRaceDb(url, key, fetchImpl = fetch) {
     },
     async qualifyingEvents() {
       const rows = await call(
-        'events?select=id,name,track_id,track_name,settings,qualifying_status,event_pilots(id,name,seed_time,profiles(velocidrone_name))'
+        'events?select=id,name,format,track_id,track_name,settings,qualifying_status,event_pilots(id,name,profile_id,seed_time,profiles(velocidrone_name))'
         + '&settings->qualifying->>sync=eq.true&status=neq.finished',
         {}, 'read races',
       );
       return rows.map((r) => ({
         id: r.id, name: r.name, trackId: r.track_id, trackName: r.track_name, settings: r.settings || {}, qualifyingStatus: r.qualifying_status || null,
-        entries: (r.event_pilots || []).map((p) => ({ id: p.id, name: p.name, vdName: p.profiles?.velocidrone_name || null, seedTime: p.seed_time == null ? null : Number(p.seed_time) })),
+        entries: (r.event_pilots || []).map((p) => ({ id: p.id, profileId: p.profile_id || null, name: p.name, vdName: p.profiles?.velocidrone_name || null, seedTime: p.seed_time == null ? null : Number(p.seed_time) })),
       }));
+    },
+    async registeredProfiles() {
+      return call('profiles?select=id,display_name,velocidrone_name,team_id&status=eq.approved&velocidrone_name=not.is.null', {}, 'read members');
+    },
+    async addEntries(eventId, profiles) {
+      const body = profiles.map((p) => ({ event_id: eventId, profile_id: p.id, name: String(p.display_name || p.velocidrone_name).slice(0, 40), team_id: p.team_id || null }));
+      return call('event_pilots?on_conflict=event_id,profile_id&select=id,name,profile_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=representation' }, body: JSON.stringify(body) }, 'add time trial pilots');
     },
     async registeredNames() {
       const rows = await call('profiles?select=velocidrone_name&status=eq.approved&velocidrone_name=not.is.null', {}, 'read members');

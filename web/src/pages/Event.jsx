@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
-import { useAsync, dateTime, formatTime } from '../lib.js';
+import { useAsync, dateTime, formatTime, leagueTime } from '../lib.js';
 import { buildEvent, FORMATS, settingsFor } from '../../../engine/index.js';
 import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamLogo, TeamTag, TimeGap } from '../components/ui.jsx';
 import { BracketView } from '../components/Bracket.jsx';
@@ -194,17 +194,21 @@ function QualifyingBanner({ event }) {
   const now = Date.now();
   const st = event.qualifyingStatus;
   const track = event.trackName || 'the race track';
+  const tt = event.format === 'time_trial';
+  const name = tt ? 'Time trial' : 'Qualifying';
+  const lastRead = st?.lastSyncAt ? ` (last read ${leagueTime(st.lastSyncAt).replace(/^\w+ \d+ \w+, /, '')})` : '';
+  const join = tt && q.autoJoin ? ' Every registered FRL pilot who flies it is in automatically.' : '';
   let label, text, live = false;
   if (st?.done || now > Date.parse(q.closesAt)) {
-    label = 'Qualifying closed';
-    text = `Laps set on ${track} from ${dateTime(q.opensAt)} to ${dateTime(q.closesAt)} counted.`;
+    label = st?.done ? `${name} closed: results final` : `${name} closed`;
+    text = `Laps set on ${track} from ${leagueTime(q.opensAt)} to ${leagueTime(q.closesAt)} counted.${st?.done ? '' : ' The last read of the leaderboard is still to come.'}`;
   } else if (now < Date.parse(q.opensAt)) {
-    label = 'Qualifying opens soon';
-    text = `Fly ${track} between ${dateTime(q.opensAt)} and ${dateTime(q.closesAt)}. Your best lap in that window is your ${event.format === 'time_trial' ? 'time' : 'seed'}.`;
+    label = `${name} opens soon`;
+    text = `Fly ${track} between ${leagueTime(q.opensAt)} and ${leagueTime(q.closesAt)}. Your best lap in that window is your ${tt ? 'time; the fastest wins' : 'seed'}.${join}`;
   } else {
     live = true;
-    label = 'Qualifying open';
-    text = `Fly ${track} until ${dateTime(q.closesAt)}. Times come from the VelociDrone leaderboard about every 10 minutes${st?.lastSyncAt ? ` (last read ${new Date(st.lastSyncAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })})` : ''}. Set your VelociDrone name on your profile so your laps are matched.`;
+    label = `${name} open`;
+    text = `Fly ${track} until ${leagueTime(q.closesAt)}. Times come from the VelociDrone leaderboard about every 10 minutes${lastRead}. Set your VelociDrone name on your profile so your laps are matched.${join}`;
   }
   return (
     <div className={`qual-banner ${live ? 'live' : ''}`}>
