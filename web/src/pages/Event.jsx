@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
-import { useAsync, dateTime, formatTime, leagueTime } from '../lib.js';
-import { buildEvent, FORMATS, settingsFor } from '../../../engine/index.js';
-import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamLogo, TeamTag, TimeGap } from '../components/ui.jsx';
+import { useAsync, dateTime, formatTime, leagueTime, leagueClock } from '../lib.js';
+import { buildEvent, estimateSchedule, FORMATS, nextHeatFor, settingsFor } from '../../../engine/index.js';
+import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamLogo, TeamTag, Ticker, TimeGap } from '../components/ui.jsx';
 import { BracketView } from '../components/Bracket.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
 import { hasRole } from '../roles.jsx';
@@ -19,6 +19,17 @@ export default function EventPage() {
   const [tab, setTab] = useState(null);
   const [heat, setHeat] = useState(null);
   const [error, setError] = useState(null);
+  const [now, setNow] = useState(Date.now());
+  const ev0 = data.data?.event;
+  const q0 = ev0?.settings?.qualifying;
+  // While racing or qualifying, keep the page fresh: new results move every estimate.
+  const busy = ev0?.status === 'live' || (q0?.sync && !ev0?.qualifyingStatus?.done && Date.now() < Date.parse(q0.closesAt) + 36e5);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    if (!busy) return undefined;
+    const t = setInterval(() => data.reload(), 30000);
+    return () => clearInterval(t);
+  }, [busy, data.reload]);
   if (data.loading && !data.data) return <Loading what="race" />;
   if (data.error) return <ErrorBox error={data.error} />;
   const { event, profileById, teamById } = data.data;
@@ -27,8 +38,11 @@ export default function EventPage() {
   try { built = buildEvent(event); } catch (err) { return <ErrorBox error={err} />; }
   const fmt = FORMATS[event.format];
   const s = settingsFor(event);
+  const schedule = event.format !== 'time_trial' && ['open', 'live'].includes(event.status) ? estimateSchedule(event, built.heats, now) : [];
+  const etaOf = (heatId) => { const x = schedule.find((y) => y.heat.id === heatId); return x && !x.done ? leagueClock(x.start) : null; };
   const tabs = [
     event.format !== 'time_trial' && ['bracket', event.format === 'bump_up' ? 'Brackets' : 'Heats'],
+    schedule.length > 0 && ['schedule', 'Schedule'],
     ['standings', 'Standings'],
     event.teamEvent && ['teams', 'Teams'],
     ['pilots', `Pilots (${event.pilots.length})`],
@@ -36,7 +50,12 @@ export default function EventPage() {
   const active = tab || tabs[0][0];
   const mine = auth.profile && event.pilots.find((p) => p.profileId === auth.profile.id);
   const country = (pid) => profileById.get(event.pilots.find((p) => p.id === pid)?.profileId)?.country;
-  const name = (pid) => event.pilots.find((p) => p.id === pid)?.name ?? '?';
+  const plainName = (pid) => event.pilots.find((p) => p.id === pid)?.name ?? '?';
+  // Your own name stands out everywhere on the race page.
+  const name = (pid) => (mine && pid === mine.id ? <b className="me">{plainName(pid)}</b> : plainName(pid));
+  const myNext = mine ? nextHeatFor(schedule, mine.id) : null;
+  const upNext = built.nextHeat && schedule.find((x) => x.heat.id === built.nextHeat.id);
+  const late = schedule.some((x) => x.overdue);
 
   const join = async () => { setError(null); try { await api.join(event.id, auth.profile); data.reload(); } catch (e) { setError(e); } };
   const leave = async () => { setError(null); try { await api.leave(event.id, auth.profile.id); data.reload(); } catch (e) { setError(e); } };
@@ -69,11 +88,23 @@ export default function EventPage() {
       </div>
       <ErrorBox error={error} />
       {event.status === 'open' && auth.manager && <TeamSignup event={event} auth={auth} profileById={profileById} teamById={teamById} reload={data.reload} setError={setError} />}
+      {myNext && (
+        <div className="card glow my-heat" style={{ marginTop: 18 }}>
+          <div className="row">
+            <span className="badge live">Your next heat</span><b>{myNext.heat.name}</b>
+            <span className="muted">{myNext.heat.slots.map((id, i) => <span key={id || i}>{i > 0 && ' · '}{id ? name(id) : 'TBD'}</span>)}</span>
+            <span className="spacer" />
+            <span className="big-ticker">{myNext.heat.id === built.nextHeat?.id && event.status === 'live' && myNext.start <= now ? <span className="ticker">You're up!</span> : <>in <Ticker to={myNext.start} done="any moment" /></>}</span>
+          </div>
+          <p className="dim small" style={{ margin: '8px 0 0' }}>{myNext.start > now ? `About ${leagueClock(myNext.start)} Latvian time. ` : 'Get ready: your heat is next. '}An estimate from everyone's qualifying times: it moves as heats finish{late ? ', and the race is running a little late right now' : ''}. Be ready early.</p>
+        </div>
+      )}
       {built.nextHeat && event.status === 'live' && (
         <div className="card glow" style={{ marginTop: 18 }}>
           <div className="row">
             <span className="badge live">Up next</span><b>{built.nextHeat.name}</b>
-            <span className="muted">{built.nextHeat.slots.map(name).join(' · ')}</span>
+            <span className="muted">{built.nextHeat.slots.map((id, i) => <span key={id || i}>{i > 0 && ' · '}{id ? name(id) : 'TBD'}</span>)}</span>
+            {upNext && <span className="dim small">{upNext.start > now ? <>starts in <Ticker to={upNext.start} /> (~{leagueClock(upNext.start)})</> : upNext.overdue ? 'running late' : 'racing now'}</span>}
             <span className="spacer" />
             {auth.raceManager && <button className="btn small" onClick={() => setHeat(built.nextHeat)}>Enter result</button>}
           </div>
@@ -87,10 +118,11 @@ export default function EventPage() {
       {active === 'bracket' && (
         <>
           {auth.raceManager && <p className="dim small">Race manager: click a heat (or a bracket's H1/H2/H3) to enter its result.</p>}
-          <BracketView event={event} built={built} profileById={profileById} onHeatClick={auth.raceManager ? setHeat : undefined} />
+          <BracketView event={event} built={built} profileById={profileById} onHeatClick={auth.raceManager ? setHeat : undefined} meId={mine?.id} etaOf={etaOf} />
         </>
       )}
-      {active === 'standings' && <Standings event={event} built={built} name={name} country={country} teamById={teamById} />}
+      {active === 'schedule' && <Schedule schedule={schedule} name={name} meId={mine?.id} nextId={built.nextHeat?.id} live={event.status === 'live'} now={now} />}
+      {active === 'standings' && <Standings event={event} built={built} name={name} country={country} teamById={teamById} meId={mine?.id} />}
       {active === 'teams' && <TeamTable event={event} built={built} teamById={teamById} />}
       {active === 'pilots' && (
         <div className="table-wrap">
@@ -98,7 +130,7 @@ export default function EventPage() {
             <thead><tr><th>Seed</th><th>Pilot</th><th>Team</th><th className="num">Seed time</th></tr></thead>
             <tbody>
               {[...event.pilots].sort((a, b) => (a.seedTime ?? 1e9) - (b.seedTime ?? 1e9)).map((p, i, all) => (
-                <tr key={p.id}><td className="pos">{i + 1}</td><td><span className="pilot-cell"><Flag code={profileById.get(p.profileId)?.country} />{p.name}{!p.profileId && <span className="dim small">guest</span>}</span></td><td><TeamTag team={teamById.get(p.team)} /></td><td className="num mono">{p.seedTime != null ? <TimeGap plain s={p.seedTime} gap={p.seedTime - all[0].seedTime} /> : <NoTime event={event} />}</td></tr>
+                <tr key={p.id} className={mine && p.id === mine.id ? 'me-row' : ''}><td className="pos">{i + 1}</td><td><span className="pilot-cell"><Flag code={profileById.get(p.profileId)?.country} />{name(p.id)}{!p.profileId && <span className="dim small">guest</span>}</span></td><td><TeamTag team={teamById.get(p.team)} /></td><td className="num mono">{p.seedTime != null ? <TimeGap plain s={p.seedTime} gap={p.seedTime - all[0].seedTime} /> : <NoTime event={event} />}</td></tr>
               ))}
             </tbody>
           </table>
@@ -109,7 +141,7 @@ export default function EventPage() {
   );
 }
 
-function Standings({ event, built, name, country, teamById }) {
+function Standings({ event, built, name, country, teamById, meId }) {
   const rows = built.standings;
   if (!rows.length) return <div className="notice">No standings yet.</div>;
   const podium = built.complete ? rows.slice(0, 3) : [];
@@ -133,7 +165,7 @@ function Standings({ event, built, name, country, teamById }) {
           <thead><tr><th>#</th><th>Pilot</th><th className="hide-sm">Team</th>{event.format === 'bump_up' && <th>Bracket</th>}{event.format === 'single_elim' && <th>Out in</th>}<th className="num">{event.format === 'time_trial' ? 'Time' : 'Points'}</th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={r.pilotId} className={i === 0 && built.complete ? 'podium-1' : ''}>
+              <tr key={r.pilotId} className={`${i === 0 && built.complete ? 'podium-1' : ''} ${meId && r.pilotId === meId ? 'me-row' : ''}`}>
                 <td className={`pos pos-${i + 1}`}>{i + 1}</td>
                 <td><span className="pilot-cell"><Flag code={country(r.pilotId)} />{name(r.pilotId)}</span></td>
                 <td className="hide-sm"><TeamTag team={teamOf(r.pilotId)} /></td>
@@ -188,6 +220,33 @@ function TeamSignup({ event, auth, profileById, teamById, reload, setError }) {
   );
 }
 
+/** Every heat with its estimated start, in Latvian time. */
+function Schedule({ schedule, name, meId, nextId, live, now }) {
+  return (
+    <>
+      <p className="dim small">Estimated from the pilots' qualifying times, with about 1 minute between heats of the same pilots and 3 minutes when new pilots line up. Times move as results come in.</p>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Start (Latvian time)</th><th>Heat</th><th>Pilots</th><th className="num">In</th></tr></thead>
+          <tbody>
+            {schedule.map((x) => {
+              const mineHere = meId && x.heat.slots.includes(meId);
+              return (
+                <tr key={x.heat.id} className={`${x.done ? 'dim' : ''} ${mineHere ? 'me-row' : ''}`}>
+                  <td className="mono">{x.done ? 'done' : x.start <= now ? 'now' : `~${leagueClock(x.start)}`}</td>
+                  <td><b>{x.heat.name}</b>{live && x.heat.id === nextId && <span className="badge live" style={{ marginLeft: 8 }}>Next</span>}</td>
+                  <td className="muted">{x.heat.slots.map((id, i) => <span key={id || i}>{i > 0 && ' · '}{id ? name(id) : 'TBD'}</span>)}</td>
+                  <td className="num">{x.done ? '' : x.start > now ? <Ticker to={x.start} /> : x.overdue ? 'late' : 'now'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
 function QualifyingBanner({ event }) {
   const q = event.settings?.qualifying;
   if (!q?.sync || !q.opensAt || !q.closesAt) return null;
@@ -210,9 +269,12 @@ function QualifyingBanner({ event }) {
     label = `${name} open`;
     text = `Fly ${track} until ${leagueTime(q.closesAt)}. Times come from the VelociDrone leaderboard about every 10 minutes${lastRead}. Set your VelociDrone name on your profile so your laps are matched.${join}`;
   }
+  const waiting = now < Date.parse(q.opensAt);
+  const ticking = !st?.done && now <= Date.parse(q.closesAt);
   return (
     <div className={`qual-banner ${live ? 'live' : ''}`}>
       <span className={`badge ${live ? 'live' : ''}`}>{label}</span>
+      {ticking && <span className="qual-ticker">{waiting ? 'opens in' : 'closes in'} <Ticker to={waiting ? q.opensAt : q.closesAt} /></span>}
       <span className="small">{text}</span>
     </div>
   );

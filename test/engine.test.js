@@ -121,3 +121,32 @@ test('achievements from a finished bump-up race', () => {
   assert.ok(badgesFor(PILOT_BADGES, stats.get('p16')).some((b) => b.id === 'record'));
   assert.deepEqual(badgesFor(TEAM_BADGES, { rank: 1, members: 5, rating: 1600, teamRaceWins: 1, memberRaceWins: 3 }).length, 5);
 });
+
+test('heat times: 1 min between heats of the same pilots, 3 min for new pilots, overdue heats push the rest', async () => {
+  const { estimateSchedule, nextHeatFor } = await import('../engine/schedule.js');
+  const pilots = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, seedTime: 60 + i * 10 })); // slowest a/b heat = 70s, c/d = 90s
+  const h = (id, slots, status = 'ready') => ({ id, slots, status });
+  const heats = [h('h1', ['a', 'b']), h('h2', ['a', 'b']), h('h3', ['c', 'd'])];
+  const start = Date.parse('2026-12-20T10:00:00Z');
+  const ev = { status: 'open', startsAt: new Date(start).toISOString(), pilots, results: {} };
+  let s = estimateSchedule(ev, heats, start - 3600e3);
+  const dur12 = Math.round(70 * 1.1 + 20) * 1000; // 97 s
+  const dur3 = Math.round(90 * 1.1 + 20) * 1000; // 119 s
+  assert.equal(s[0].start, start);
+  assert.equal(s[1].start, start + dur12 + 60e3, 'same pilots: 1 minute');
+  assert.equal(s[2].start, s[1].end + 180e3, 'new pilots: 3 minutes');
+  assert.equal(s[2].end - s[2].start, dur3);
+  assert.equal(nextHeatFor(s, 'c').heat.id, 'h3');
+
+  // Live: heat 1 finished at 10:02; heat 2 is late (no result by 10:10) so it ends "any moment" and h3 moves.
+  heats[0].status = 'done';
+  const live = { ...ev, status: 'live', results: { h1: { completedAt: '2026-12-20T10:02:00Z' } } };
+  const now = Date.parse('2026-12-20T10:10:00Z');
+  s = estimateSchedule(live, heats, now);
+  assert.equal(s[1].start, Date.parse('2026-12-20T10:03:00Z'));
+  assert.ok(s[1].overdue);
+  assert.equal(s[1].end, now + 30e3);
+  assert.equal(s[2].start, now + 30e3 + 180e3);
+  assert.equal(nextHeatFor(s, 'a').heat.id, 'h2');
+  assert.deepEqual(estimateSchedule({ ...live, status: 'finished' }, heats, now), []);
+});

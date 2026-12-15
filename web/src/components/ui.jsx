@@ -58,6 +58,19 @@ export function Countdown({ to }) {
   return <div className="countdown">{parts.map(([l, v]) => <div key={l}><b>{String(v).padStart(2, '0')}</b><span>{l}</span></div>)}</div>;
 }
 
+/** Small live countdown text: "4d 03:12:09", "12:09", or "now". */
+export function Ticker({ to, done = 'now' }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const ms = (typeof to === 'number' ? to : Date.parse(to)) - now;
+  if (!Number.isFinite(ms)) return null;
+  if (ms <= 0) return <span className="ticker">{done}</span>;
+  const s = Math.floor(ms / 1000);
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const two = (n) => String(n).padStart(2, '0');
+  return <span className="ticker mono">{d ? `${d}d ` : ''}{d || h ? `${two(h)}:` : ''}{two(m)}:{two(sec)}</span>;
+}
+
 export function EventBadge({ e }) {
   return <Link to={`/events/${e.id}`} className="link">{e.name}</Link>;
 }

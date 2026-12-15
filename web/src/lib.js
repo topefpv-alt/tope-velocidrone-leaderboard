@@ -47,6 +47,8 @@ export function fromLeagueInput(s) {
 }
 /** A moment in Latvian time, labelled, e.g. "Sat 20 Dec, 10:00 Latvian time". */
 export const leagueTime = (iso) => (iso ? `${new Date(iso).toLocaleString('en-GB', { timeZone: LEAGUE_TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} Latvian time` : '');
+/** "HH:MM" in Latvian time. */
+export const leagueClock = (ms) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: LEAGUE_TZ, hour: '2-digit', minute: '2-digit' });
 export const dateOnly = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 /** Load async data; returns { data, error, loading, reload }. */

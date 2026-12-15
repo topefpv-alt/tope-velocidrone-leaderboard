@@ -341,3 +341,26 @@ tr.top-1 .rating { color: var(--gold); text-shadow: 0 0 14px rgba(255, 197, 61, 
 .help summary { cursor: pointer; color: var(--cyan, #3ee0ff); font-size: 13px; }
 .help p, .help ul { margin: 8px 0; }
 .help code { font-size: 12px; word-break: break-all; }
+/* You, when logged in: your name and rows stand out */
+.me { color: var(--pink); text-shadow: 0 0 10px rgba(255, 61, 129, .55); }
+.me::after { content: 'you'; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #07080f; background: var(--pink); text-shadow: none; vertical-align: middle; }
+tr.me-row td, .bracket-row.me-row, .heat-line.me-row { background: rgba(255, 61, 129, .12); }
+tr.me-row td:first-child, .bracket-row.me-row, .heat-line.me-row { box-shadow: inset 3px 0 0 var(--pink); }
+.ticker { font-weight: 700; color: var(--cyan); }
+.big-ticker { font-size: 22px; font-family: 'Chakra Petch', sans-serif; }
+.big-ticker .ticker { font-size: 26px; }
+.qual-ticker { font-size: 15px; white-space: nowrap; }
+.qual-ticker .ticker { font-size: 18px; }
+.my-heat { border-color: var(--pink); }
+/* Leaderboard cards: the top 3 with gold, silver and bronze */
+.track-card .top3 { display: grid; gap: 4px; }
+.top3-row { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 8px; font-size: 13.5px; }
+.top3-row .medal { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 700 11px var(--mono); color: #07080f; }
+.top3-row.p1 .medal { background: linear-gradient(135deg, #ffe27a, #f5b301); box-shadow: 0 0 10px rgba(245, 179, 1, .5); }
+.top3-row.p2 .medal { background: linear-gradient(135deg, #f1f4f8, #aab4c3); }
+.top3-row.p3 .medal { background: linear-gradient(135deg, #f0b98a, #c4743b); }
+.top3-row.p1 .who { color: #ffd54a; font-weight: 600; }
+.top3-row .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-card .top3 { margin-top: auto; }
+.top3-row.p1 { font-size: 15px; background: rgba(245, 179, 1, .07); }
+.top3-row.p1 .mono { font-size: 15px; font-weight: 700; color: #ffd54a; }

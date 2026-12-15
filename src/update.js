@@ -114,6 +114,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
       ...track,
       entries: rows.length,
       record: rows[0] ? { pilot: rows[0].pilot, time: rows[0].time, country: rows[0].country, setAt: rows[0].setAt } : null,
+      top3: rows.slice(0, 3).map((r) => ({ pilot: r.pilot, time: r.time, country: r.country })),
       lastChange: events.length ? now : prev?.summary?.lastChange ?? null,
       updatedAt: now,
     };
