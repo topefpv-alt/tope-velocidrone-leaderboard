@@ -112,6 +112,16 @@ Without Supabase, the site still shows real leaderboards: each deploy takes a sn
 
 Switching source starts the history fresh. Nothing scrapes velocidrone.com; its terms forbid automated collection without consent.
 
+## Dependable updates
+
+GitHub's own 10-minute schedule often skips runs (sometimes for hours). A timer in Supabase asks GitHub to run **Update leaderboards** every 10 minutes instead; GitHub's schedule stays on as a backup, and runs never overlap.
+
+1. GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. Name it "FRL timer", expiry 1 year, **Only select repositories** → this repo, and under **Repository permissions** set **Actions** to **Read and write**. Nothing else. Copy the token.
+2. Supabase → **Integrations → Vault → Add new secret**: name `github_dispatch_token`, value = the token.
+3. Supabase → **SQL Editor**: paste and run [`supabase/timer.sql`](supabase/timer.sql).
+
+Runs started by the timer show as "workflow_dispatch" under **Actions → Update leaderboards**. When the token expires, make a new one and replace the Vault secret.
+
 ## Discord bot (optional)
 
 New PBs and records already go to Discord through the webhook. The bot in `bot/` adds `/leaderboard`, `/pilot`, `/recent` and `/records`. It needs an always-on machine (home PC, Raspberry Pi or a small cloud host; a Dockerfile is included).
