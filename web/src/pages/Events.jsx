@@ -1,20 +1,22 @@
 import { Link } from 'react-router-dom';
 import { useLeague } from '../league.js';
-import { dateTime } from '../lib.js';
+import { dateTime, leagueClock } from '../lib.js';
 import { ErrorBox, Loading, StatusBadge } from '../components/ui.jsx';
-import { FORMATS } from '../../../engine/index.js';
+import { FORMATS, heatsStartAt } from '../../../engine/index.js';
 import { useAuth } from '../auth.jsx';
 
 export function EventCard({ e, league }) {
   const b = league.built.get(e.id);
   const winnerId = e.status === 'finished' ? b?.standings?.[0]?.pilotId : null;
-  const winner = winnerId && e.pilots.find((p) => p.id === winnerId)?.name;
+  const winner = winnerId && (b.unit === 'team' ? league.teamById.get(winnerId)?.name : e.pilots.find((p) => p.id === winnerId)?.name);
+  const q = e.format !== 'time_trial' && e.settings?.qualifying?.sync ? e.settings.qualifying : null;
   return (
     <Link to={`/events/${e.id}`} className={`card hover event-card ${e.status === 'live' ? 'glow' : ''}`}>
       <div className="row"><StatusBadge status={e.status} />{e.teamEvent && <span className="badge">Teams</span>}<span className="spacer" /><span className="date">{dateTime(e.startsAt)}</span></div>
       <div className="title">{e.name}</div>
       <div className="muted small">{FORMATS[e.format]?.label}{e.trackName ? ` · ${e.trackName}` : ''}</div>
       {e.description && <div className="muted">{e.description}</div>}
+      {q && e.status !== 'finished' && <div className="small">Qualifying {leagueClock(Date.parse(q.opensAt))}–{leagueClock(Date.parse(q.closesAt))} · heats from {leagueClock(heatsStartAt(e))}</div>}
       <div className="foot-row">
         <span>{e.pilots.length} pilots</span>
         {winner && <span>🏆 {winner}</span>}

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAsync, dateTime, formatTime, leagueTime, leagueClock } from '../lib.js';
-import { buildEvent, estimateSchedule, FORMATS, nextHeatFor, settingsFor, seedOrder as seedOrderOf } from '../../../engine/index.js';
+import { buildEvent, estimateSchedule, FORMATS, nextHeatFor, settingsFor, seedOrder as seedOrderOf, heatsStartAt } from '../../../engine/index.js';
 import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamLogo, TeamTag, Ticker, TimeGap } from '../components/ui.jsx';
 import { BracketView } from '../components/Bracket.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
@@ -43,11 +43,12 @@ export default function EventPage() {
   const view = raceView(event, built, teamById);
   const fmt = FORMATS[event.format];
   const s = settingsFor(event);
-  const schedule = event.format !== 'time_trial' && ['open', 'live'].includes(event.status) ? estimateSchedule(view, built.heats, now) : [];
+  const schedule = event.format !== 'time_trial' && ['open', 'live', 'finished'].includes(event.status) ? estimateSchedule(view, built.heats, now) : [];
+  const hasQualifying = event.format !== 'time_trial' && event.settings?.qualifying?.sync;
   const etaOf = (heatId) => { const x = schedule.find((y) => y.heat.id === heatId); return x && !x.done ? leagueClock(x.start) : null; };
   const tabs = [
     event.format !== 'time_trial' && ['bracket', event.format === 'bump_up' ? 'Brackets' : 'Heats'],
-    schedule.length > 0 && ['schedule', 'Schedule'],
+    (schedule.length > 0 || hasQualifying) && ['schedule', 'Schedule'],
     ['standings', 'Standings'],
     (relay || (event.teamEvent && event.format !== 'time_trial')) && ['teams', relay ? `Teams (${built.racers.length + built.waitingTeams.length})` : 'Teams'],
     ['pilots', `Pilots (${event.pilots.length})`],
@@ -83,6 +84,12 @@ export default function EventPage() {
             {event.format === 'double_elim' && ` · heats of ${s.heatSize}, top ${s.advanceCount} advance, losers bracket`}
             {relay && ` · team relay, ${built.settings.teamSize ?? 3} pilots per team (heats and brackets count teams)`}
           </p>
+          {hasQualifying && (
+            <ol className="race-plan">
+              <li><b>{leagueClock(Date.parse(event.settings.qualifying.opensAt))}–{leagueClock(Date.parse(event.settings.qualifying.closesAt))}</b>Qualifying</li>
+              <li><b>{schedule.length ? `${leagueClock(schedule[0].start)}–${schedule.some((x) => !x.done) ? '~' : ''}${leagueClock(schedule[schedule.length - 1].end)}` : leagueClock(heatsStartAt(event))}</b>Heats{event.status === 'finished' ? ' (finished)' : ''}</li>
+            </ol>
+          )}
           <QualifyingBanner event={event} />
         </div>
         <div style={{ display: 'grid', gap: 12, justifyItems: 'end' }}>
@@ -130,7 +137,7 @@ export default function EventPage() {
           <BracketView event={view} built={built} profileById={profileById} onHeatClick={auth.raceManager ? setHeat : undefined} meId={meId} etaOf={etaOf} />
         </>
       )}
-      {active === 'schedule' && <Schedule schedule={schedule} name={name} meId={meId} nextId={built.nextHeat?.id} live={event.status === 'live'} now={now} />}
+      {active === 'schedule' && <Schedule event={event} built={built} schedule={schedule} name={name} meId={meId} nextId={built.nextHeat?.id} live={event.status === 'live'} now={now} />}
       {active === 'standings' && <Standings event={view} built={built} name={name} country={country} teamById={teamById} meId={meId} relay={relay} />}
       {active === 'teams' && (relay ? <RelayTeams event={event} built={built} view={view} teamById={teamById} myTeam={mine?.team} /> : <TeamTable event={event} built={built} teamById={teamById} />)}
       {active === 'pilots' && (
@@ -264,25 +271,41 @@ function TeamSignup({ event, auth, profileById, teamById, reload, setError }) {
 }
 
 /** Every heat with its estimated start, in Latvian time. */
-function Schedule({ schedule, name, meId, nextId, live, now }) {
+/** Qualifying, then every heat: finished ones with when they ended and who won, the rest with estimates. */
+function Schedule({ event, built, schedule, name, meId, nextId, live, now }) {
+  const q = event.format !== 'time_trial' && event.settings?.qualifying?.sync ? event.settings.qualifying : null;
+  const qOpen = q && now >= Date.parse(q.opensAt) && now <= Date.parse(q.closesAt) && !event.qualifyingStatus?.done;
+  const qDone = q && (event.qualifyingStatus?.done || now > Date.parse(q.closesAt));
+  const winner = (heatId) => { const e = event.results?.[heatId]?.entries?.find((x) => x.position === 1 && !x.dnf); return e ? name(e.pilotId) : null; };
+  const left = schedule.filter((x) => !x.done);
   return (
     <>
-      <p className="dim small">Estimated from the pilots' qualifying times, with about 1 minute between heats of the same pilots and 3 minutes when new pilots line up. Times move as results come in.</p>
+      <p className="dim small">Times are Latvian time. Heats still to race are estimated from qualifying times, with about 1 minute between heats of the same {built.unit === 'team' ? 'teams' : 'pilots'} and 3 minutes when new ones line up; they move as results come in.{left.length > 0 && ` About ${leagueClock(left[left.length - 1].end)} for the last heat.`}</p>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Start (Latvian time)</th><th>Heat</th><th>Pilots</th><th className="num">In</th></tr></thead>
+          <thead><tr><th>Time</th><th>What</th><th>{built.unit === 'team' ? 'Teams' : 'Pilots'}</th><th className="num">Status</th></tr></thead>
           <tbody>
+            {q && (
+              <tr className={qDone ? 'dim' : qOpen ? 'me-row' : ''}>
+                <td className="mono">{leagueClock(Date.parse(q.opensAt))}–{leagueClock(Date.parse(q.closesAt))}</td>
+                <td><b>Qualifying</b>{qOpen && <span className="badge live" style={{ marginLeft: 8 }}>Open</span>}</td>
+                <td className="muted">Fly {event.trackName || 'the race track'}: your best lap in the window is your seed</td>
+                <td className="num">{qDone ? 'finished' : qOpen ? <>closes in <Ticker to={q.closesAt} /></> : <>in <Ticker to={q.opensAt} /></>}</td>
+              </tr>
+            )}
             {schedule.map((x) => {
               const mineHere = meId && x.heat.slots.includes(meId);
+              const w = x.done && winner(x.heat.id);
               return (
                 <tr key={x.heat.id} className={`${x.done ? 'dim' : ''} ${mineHere ? 'me-row' : ''}`}>
-                  <td className="mono">{x.done ? 'done' : x.start <= now ? 'now' : `~${leagueClock(x.start)}`}</td>
+                  <td className="mono">{x.done ? leagueClock(x.end) : x.start <= now ? 'now' : `~${leagueClock(x.start)}`}</td>
                   <td><b>{x.heat.name}</b>{live && x.heat.id === nextId && <span className="badge live" style={{ marginLeft: 8 }}>Next</span>}</td>
                   <td className="muted">{x.heat.slots.map((id, i) => <span key={id || i}>{i > 0 && ' · '}{id ? name(id) : 'TBD'}</span>)}</td>
-                  <td className="num">{x.done ? '' : x.start > now ? <Ticker to={x.start} /> : x.overdue ? 'late' : 'now'}</td>
+                  <td className="num">{x.done ? <span>finished{w && <> · 🏆 {w}</>}</span> : x.start > now ? <Ticker to={x.start} /> : x.overdue ? 'late' : 'now'}</td>
                 </tr>
               );
             })}
+            {!schedule.length && <tr><td colSpan={4} className="dim">Heats appear once {built.unit === 'team' ? 'teams' : 'pilots'} are signed up.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -310,7 +333,7 @@ function QualifyingBanner({ event }) {
   } else {
     live = true;
     label = `${name} open`;
-    text = `Fly ${track} until ${leagueTime(q.closesAt)}. Times come from the VelociDrone leaderboard about every 10 minutes${lastRead}. Set your VelociDrone name on your profile so your laps are matched.${join}`;
+    text = `Fly ${track} until ${leagueTime(q.closesAt)}. Times come from the VelociDrone leaderboard about every minute${lastRead}. Set your VelociDrone name on your profile so your laps are matched.${join}`;
   }
   const waiting = now < Date.parse(q.opensAt);
   const ticking = !st?.done && now <= Date.parse(q.closesAt);

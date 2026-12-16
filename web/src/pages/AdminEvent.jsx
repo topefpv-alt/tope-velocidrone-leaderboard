@@ -8,7 +8,7 @@ import { ErrorBox, Loading, StatusBadge } from '../components/ui.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
 import { raceView } from '../league.js';
 
-import { toLeagueInput as toLocal, fromLeagueInput } from '../lib.js';
+import { toLeagueInput as toLocal, fromLeagueInput, leagueClock } from '../lib.js';
 import { TrackIdHelp } from '../components/TrackIdHelp.jsx';
 const SETTING_FIELDS = {
   bump_up: [['bracketSize', 'Pilots per bracket', 2, 8], ['bumpCount', 'Bump up from each bracket', 1, 6], ['heatsPerBracket', 'Heats per bracket', 1, 6]],
@@ -18,6 +18,38 @@ const SETTING_FIELDS = {
   double_elim: [['heatSize', 'Pilots per heat', 2, 8], ['advanceCount', 'Advance from each heat', 1, 4]],
   time_trial: [],
 };
+
+/** The qualifying window the form describes: N minutes from the race start, or custom times. */
+function qualifyingWindow(form) {
+  const what = form.format === 'time_trial' ? 'the time trial' : 'qualifying';
+  if (form.format !== 'time_trial' && form.q.mode === 'length') {
+    const minutes = Math.round(Number(form.q.minutes));
+    const opensAt = fromLeagueInput(form.startsLocal);
+    if (!opensAt) return { error: 'Set when the race starts.' };
+    if (!(minutes >= 5 && minutes <= 1440)) return { error: 'Qualifying length is 5 to 1440 minutes.' };
+    return { opensAt, closesAt: new Date(Date.parse(opensAt) + minutes * 60e3).toISOString(), minutes };
+  }
+  const opensAt = fromLeagueInput(form.q.opensLocal);
+  const closesAt = fromLeagueInput(form.q.closesLocal);
+  if (!opensAt || !closesAt) return { error: `Set when ${what} opens and closes.` };
+  if (closesAt <= opensAt) return { error: `${what[0].toUpperCase() + what.slice(1)} has to close after it opens.` };
+  return { opensAt, closesAt };
+}
+
+/** The race's timeline as the form stands: qualifying, then heats. */
+function RacePlan({ form }) {
+  if (form.format === 'time_trial') return null;
+  const w = qualifyingWindow(form);
+  if (w.error) return null;
+  const start = fromLeagueInput(form.startsLocal);
+  const heats = new Date(Math.max(Date.parse(w.closesAt), Date.parse(start) || 0)).toISOString();
+  return (
+    <ol className="race-plan">
+      <li><b>{leagueClock(w.opensAt)}–{leagueClock(w.closesAt)}</b> Qualifying</li>
+      <li><b>{leagueClock(heats)}</b> Heats start</li>
+    </ol>
+  );
+}
 
 export default function AdminEvent() {
   const { id } = useParams();
@@ -37,7 +69,9 @@ export default function AdminEvent() {
     if (!data.data) return;
     const e = data.data.event;
     const q = e?.settings?.qualifying;
-    const qForm = { sync: !!q?.sync, autoJoin: !!q?.autoJoin, opensLocal: q?.opensAt ? toLocal(q.opensAt) : '', closesLocal: q?.closesAt ? toLocal(q.closesAt) : '' };
+    // Qualifying is usually "the first N minutes from the race start"; a custom window is still possible.
+    const byLength = q?.sync ? Number.isFinite(q.minutes) : e?.format !== 'time_trial';
+    const qForm = { sync: !!q?.sync, autoJoin: !!q?.autoJoin, mode: byLength ? 'length' : 'custom', minutes: q?.minutes ?? 40, opensLocal: q?.opensAt ? toLocal(q.opensAt) : '', closesLocal: q?.closesAt ? toLocal(q.closesAt) : '' };
     const listed = (id) => data.data.tracks.some((t) => String(t.id) === String(id));
     setForm(e ? {
       ...e, settings: settingsFor(e), startsLocal: toLocal(e.startsAt), q: qForm,
@@ -80,11 +114,10 @@ export default function AdminEvent() {
     if (form.q.sync) {
       if (!form.trackId) return setError('Pick the track for qualifying.');
       const what = form.format === 'time_trial' ? 'The time trial' : 'Qualifying';
-      const opensAt = fromLeagueInput(form.q.opensLocal);
-      const closesAt = fromLeagueInput(form.q.closesLocal);
-      if (!opensAt || !closesAt) return setError(`Set when ${what.toLowerCase()} opens and closes.`);
-      if (closesAt <= opensAt) return setError(`${what} has to close after it opens.`);
-      numeric.qualifying = { sync: true, opensAt, closesAt, ...(form.format === 'time_trial' && form.q.autoJoin ? { autoJoin: true } : {}) };
+      const win = qualifyingWindow(form);
+      if (win.error) return setError(win.error);
+      const { opensAt, closesAt } = win;
+      numeric.qualifying = { sync: true, opensAt, closesAt, ...(win.minutes ? { minutes: win.minutes } : {}), ...(form.format === 'time_trial' && form.q.autoJoin ? { autoJoin: true } : {}) };
       const old = event?.settings?.qualifying;
       // A new window (or a new track) starts the sync again.
       if (!old?.sync || old.opensAt !== opensAt || old.closesAt !== closesAt || String(event?.trackId) !== String(form.trackId)) qualifyingStatus = null;
@@ -169,10 +202,23 @@ export default function AdminEvent() {
             : <><b>Automatic qualifying</b> from the VelociDrone leaderboard of the race track</>}</label>
           {form.q.sync && (
             <>
-              <div className="form-grid" style={{ marginTop: 12 }}>
-                <label className="field">{form.format === 'time_trial' ? 'Opens' : 'Qualifying opens'} (Latvian time)<input type="datetime-local" value={form.q.opensLocal} onChange={(e) => set('q', { ...form.q, opensLocal: e.target.value })} /></label>
-                <label className="field">{form.format === 'time_trial' ? 'Closes' : 'Qualifying closes'} (Latvian time)<input type="datetime-local" value={form.q.closesLocal} onChange={(e) => set('q', { ...form.q, closesLocal: e.target.value })} /></label>
-              </div>
+              {form.format !== 'time_trial' && (
+                <div className="row" style={{ marginTop: 12, gap: 16 }}>
+                  <label className="row" style={{ cursor: 'pointer' }}><input type="radio" checked={form.q.mode === 'length'} onChange={() => set('q', { ...form.q, mode: 'length' })} /> Starts with the race</label>
+                  <label className="row" style={{ cursor: 'pointer' }}><input type="radio" checked={form.q.mode === 'custom'} onChange={() => set('q', { ...form.q, mode: 'custom' })} /> Custom times</label>
+                </div>
+              )}
+              {form.format !== 'time_trial' && form.q.mode === 'length' ? (
+                <div className="form-grid" style={{ marginTop: 12 }}>
+                  <label className="field">Qualifying length (minutes)<input type="number" min={5} max={1440} value={form.q.minutes} onChange={(e) => set('q', { ...form.q, minutes: e.target.value })} /><span className="hint">Qualifying opens at the race start; heats start when it closes.</span></label>
+                </div>
+              ) : (
+                <div className="form-grid" style={{ marginTop: 12 }}>
+                  <label className="field">{form.format === 'time_trial' ? 'Opens' : 'Qualifying opens'} (Latvian time)<input type="datetime-local" value={form.q.opensLocal} onChange={(e) => set('q', { ...form.q, opensLocal: e.target.value })} /></label>
+                  <label className="field">{form.format === 'time_trial' ? 'Closes' : 'Qualifying closes'} (Latvian time)<input type="datetime-local" value={form.q.closesLocal} onChange={(e) => set('q', { ...form.q, closesLocal: e.target.value })} /></label>
+                </div>
+              )}
+              <RacePlan form={form} />
               {form.format === 'time_trial' && (
                 <label className="row" style={{ cursor: 'pointer', marginTop: 10 }}><input type="checkbox" checked={form.q.autoJoin} onChange={(e) => set('q', { ...form.q, autoJoin: e.target.checked })} /> Every registered FRL pilot takes part automatically: anyone who sets a lap in the window is added, no sign-up needed</label>
               )}

@@ -35,6 +35,21 @@ export function heatSeconds(heat, seedOf, opts = {}) {
   return Math.round(race * o.slowerFactor + o.startSec);
 }
 
+/** When automatic qualifying closes (ms), for races that have it. Time trials have no heats. */
+export function qualifyingCloses(event) {
+  const q = event.settings?.qualifying;
+  if (!q?.sync || event.format === 'time_trial') return NaN;
+  return Date.parse(q.closesAt);
+}
+
+/** When the first heat is due: the start time, or the end of qualifying if that is later. */
+export function heatsStartAt(event) {
+  const start = Date.parse(event.startsAt);
+  const qClose = qualifyingCloses(event);
+  if (!Number.isFinite(qClose)) return start;
+  return Number.isFinite(start) ? Math.max(start, qClose) : qClose;
+}
+
 /**
  * Estimated start and end of every heat, in run order.
  * event: { status, startsAt, pilots: [{ id, seedTime }], results: { heatId: { completedAt } } }
@@ -44,7 +59,9 @@ export function heatSeconds(heat, seedOf, opts = {}) {
 export function estimateSchedule(event, heats, now, opts = {}) {
   const o = { ...SCHEDULE_DEFAULTS, ...opts };
   const t = typeof now === 'number' ? now : Date.parse(now);
-  if (!heats?.length || event.status === 'finished') return [];
+  if (!heats?.length) return [];
+  // A finished race keeps the heats it ran, at the times their results came in.
+  if (event.status === 'finished') heats = heats.filter((h) => h.status === 'done');
   const seed = new Map(event.pilots.map((p) => [p.id, Number(p.seedTime)]));
   const seedOf = (id) => seed.get(id);
   o.typicalRaceSec = median(event.pilots.map((p) => Number(p.seedTime)).filter((x) => Number.isFinite(x) && x > 0)) ?? o.fallbackRaceSec;
@@ -67,9 +84,12 @@ export function estimateSchedule(event, heats, now, opts = {}) {
     const pause = (prev ? (sameField(prev, heat) ? o.heatPauseSec : o.changePauseSec) : 0) * 1000;
     let start;
     if (clock == null) {
-      // Nothing raced yet: the race starts at its start time (or now, if that has passed).
-      const planned = Number.isFinite(Date.parse(event.startsAt)) ? Date.parse(event.startsAt) : t;
-      start = event.status === 'live' ? Math.min(planned, t) : Math.max(planned, t);
+      // Nothing raced yet: heats start at the race's start time, or when qualifying
+      // closes if that is later (or now, if that has passed).
+      const first = heatsStartAt(event);
+      const planned = Number.isFinite(first) ? first : t;
+      const qClose = qualifyingCloses(event);
+      start = event.status === 'live' ? (Number.isFinite(qClose) && t < qClose ? qClose : Math.min(planned, t)) : Math.max(planned, t);
     } else start = clock + pause;
     let end = start + dur;
     let overdue = false;
