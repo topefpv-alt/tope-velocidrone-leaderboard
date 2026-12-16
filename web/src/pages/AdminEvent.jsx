@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAsync, formatTime, dateTime } from '../lib.js';
-import { buildEvent, FORMATS, settingsFor } from '../../../engine/index.js';
+import { buildEvent, FORMATS, settingsFor, heatsStartAt } from '../../../engine/index.js';
 import { ErrorBox, Loading, StatusBadge } from '../components/ui.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
 import { raceView } from '../league.js';
@@ -42,11 +42,11 @@ function RacePlan({ form }) {
   const w = qualifyingWindow(form);
   if (w.error) return null;
   const start = fromLeagueInput(form.startsLocal);
-  const heats = new Date(Math.max(Date.parse(w.closesAt), Date.parse(start) || 0)).toISOString();
+  const heats = heatsStartAt({ format: form.format, startsAt: start, settings: { qualifying: { sync: true, closesAt: w.closesAt } } });
   return (
     <ol className="race-plan">
       <li><b>{leagueClock(w.opensAt)}–{leagueClock(w.closesAt)}</b> Qualifying</li>
-      <li><b>{leagueClock(heats)}</b> Heats start</li>
+      <li><b>{leagueClock(heats)}</b> Heats start (5 minutes after qualifying)</li>
     </ol>
   );
 }
@@ -210,7 +210,7 @@ export default function AdminEvent() {
               )}
               {form.format !== 'time_trial' && form.q.mode === 'length' ? (
                 <div className="form-grid" style={{ marginTop: 12 }}>
-                  <label className="field">Qualifying length (minutes)<input type="number" min={5} max={1440} value={form.q.minutes} onChange={(e) => set('q', { ...form.q, minutes: e.target.value })} /><span className="hint">Qualifying opens at the race start; heats start when it closes.</span></label>
+                  <label className="field">Qualifying length (minutes)<input type="number" min={5} max={1440} value={form.q.minutes} onChange={(e) => set('q', { ...form.q, minutes: e.target.value })} /><span className="hint">Qualifying opens at the race start; heats start 5 minutes after it closes.</span></label>
                 </div>
               ) : (
                 <div className="form-grid" style={{ marginTop: 12 }}>

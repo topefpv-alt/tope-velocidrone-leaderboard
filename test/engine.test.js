@@ -150,11 +150,11 @@ test('heat times: 1 min between heats of the same pilots, 3 min for new pilots, 
   assert.equal(nextHeatFor(s, 'a').heat.id, 'h2');
   assert.deepEqual(estimateSchedule({ ...live, status: 'finished' }, heats, now).map((x) => [x.heat.id, x.done]), [['h1', true]]);
 
-  // Qualifying from 10:00 for 40 minutes: heats start when it closes, also while the race is live.
+  // Qualifying from 10:00 for 40 minutes: heats start 5 minutes after it closes, also while the race is live.
   heats[0].status = 'ready';
   const q = { ...ev, settings: { qualifying: { sync: true, opensAt: '2026-12-20T10:00:00Z', closesAt: '2026-12-20T10:40:00Z' } } };
-  assert.equal(estimateSchedule(q, heats, start - 3600e3)[0].start, Date.parse('2026-12-20T10:40:00Z'));
-  assert.equal(estimateSchedule({ ...q, status: 'live' }, heats, Date.parse('2026-12-20T10:15:00Z'))[0].start, Date.parse('2026-12-20T10:40:00Z'));
+  assert.equal(estimateSchedule(q, heats, start - 3600e3)[0].start, Date.parse('2026-12-20T10:45:00Z'));
+  assert.equal(estimateSchedule({ ...q, status: 'live' }, heats, Date.parse('2026-12-20T10:15:00Z'))[0].start, Date.parse('2026-12-20T10:45:00Z'));
 });
 
 test('team points come from the pilots\' teams; time trials are individual only', () => {

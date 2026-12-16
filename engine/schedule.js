@@ -12,6 +12,7 @@ export const SCHEDULE_DEFAULTS = {
   slowerFactor: 1.1, // racing in a heat is a bit slower than a hot qualifying lap
   fallbackRaceSec: 90, // when nobody in the heat has a time
   overdueGraceSec: 30, // an overdue heat is assumed to finish this long from now
+  afterQualifyingSec: 300, // break between the end of qualifying and the first heat
 };
 
 const sameField = (a, b) => {
@@ -42,12 +43,13 @@ export function qualifyingCloses(event) {
   return Date.parse(q.closesAt);
 }
 
-/** When the first heat is due: the start time, or the end of qualifying if that is later. */
-export function heatsStartAt(event) {
+/** When the first heat is due: the start time, or 5 minutes after qualifying closes if that is later. */
+export function heatsStartAt(event, gapSec = SCHEDULE_DEFAULTS.afterQualifyingSec) {
   const start = Date.parse(event.startsAt);
   const qClose = qualifyingCloses(event);
   if (!Number.isFinite(qClose)) return start;
-  return Number.isFinite(start) ? Math.max(start, qClose) : qClose;
+  const first = qClose + gapSec * 1000;
+  return Number.isFinite(start) ? Math.max(start, first) : first;
 }
 
 /**
@@ -86,10 +88,10 @@ export function estimateSchedule(event, heats, now, opts = {}) {
     if (clock == null) {
       // Nothing raced yet: heats start at the race's start time, or when qualifying
       // closes if that is later (or now, if that has passed).
-      const first = heatsStartAt(event);
+      const first = heatsStartAt(event, o.afterQualifyingSec);
       const planned = Number.isFinite(first) ? first : t;
-      const qClose = qualifyingCloses(event);
-      start = event.status === 'live' ? (Number.isFinite(qClose) && t < qClose ? qClose : Math.min(planned, t)) : Math.max(planned, t);
+      const afterQ = qualifyingCloses(event) + o.afterQualifyingSec * 1000;
+      start = event.status === 'live' ? (Number.isFinite(afterQ) && t < afterQ ? afterQ : Math.min(planned, t)) : Math.max(planned, t);
     } else start = clock + pause;
     let end = start + dur;
     let overdue = false;
