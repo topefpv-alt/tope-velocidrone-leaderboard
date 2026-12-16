@@ -210,3 +210,17 @@ test('fast qualifying mode only syncs open windows and leaves the leaderboards a
   assert.equal(r.newEvents, 0);
   assert.equal(await store.get('meta'), null, 'no leaderboard writes');
 });
+
+test('long leaderboards are read page by page', async () => {
+  const offsets = [];
+  const src = createVelocidroneSource({ token: 't', retries: 0, pace: false, fetchImpl: async (_url, opts) => {
+    const q = new URLSearchParams(opts.body.get('post_data'));
+    const off = Number(q.get('offset'));
+    offsets.push(off);
+    const all = ['A', 'B', 'C', 'D', 'E'].map((p, i) => ({ lap_time: `00:01:0${i}.000`, playername: p, user_id: i }));
+    return new Response(JSON.stringify({ success: true, tracktimes: all.slice(off, off + Number(q.get('count'))) }), { headers: { 'content-type': 'application/json' } });
+  } });
+  const rows = await src.getLeaderboard({ id: 1 }, { maxRows: 2 });
+  assert.deepEqual(offsets, [0, 2, 4]);
+  assert.deepEqual(rows.map((r) => r.pilot), ['A', 'B', 'C', 'D', 'E']);
+});

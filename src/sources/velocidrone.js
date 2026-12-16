@@ -46,24 +46,33 @@ export function createVelocidroneSource({ token, baseUrl = LEADERBOARD_BASE, cat
   return {
     name: 'velocidrone',
     async getLeaderboard(track, config, { createdAfter } = {}) {
-      if (pace) {
-        const wait = lastLeaderboardCall + LEADERBOARD_GAP_MS - Date.now();
-        if (lastLeaderboardCall && wait > 0) await sleep(wait);
-        lastLeaderboardCall = Date.now();
+      // Popular tracks have more pilots than one page: read page after page until a short one.
+      const pageSize = Number(config.maxRows ?? 2000);
+      const maxPages = Number(config.maxPages ?? 15);
+      const out = [];
+      for (let page = 0; page < maxPages; page++) {
+        if (pace) {
+          const wait = lastLeaderboardCall + LEADERBOARD_GAP_MS - Date.now();
+          if (lastLeaderboardCall && wait > 0) await sleep(wait);
+          lastLeaderboardCall = Date.now();
+        }
+        const q = {
+          track_id: String(track.id),
+          sim_version: String(config.simVersion ?? '1.16'),
+          offset: String(page * pageSize),
+          count: String(pageSize),
+          race_mode: String(track.raceMode ?? config.raceMode ?? 6),
+          protected_track_value: (track.official ?? config.officialTracks ?? true) ? '1' : '0',
+        };
+        // One quad class only: VelociDrone looks up the class of the given model.
+        if (track.classModelId) { q.quad_class = '1'; q.model_id = String(track.classModelId); }
+        if (createdAfter) q.created_after = toMysql(createdAfter);
+        const json = await call(baseUrl, 'leaderboard', { post_data: new URLSearchParams(q).toString() });
+        const rows = json.tracktimes || [];
+        out.push(...rows);
+        if (rows.length < pageSize) break;
       }
-      const q = {
-        track_id: String(track.id),
-        sim_version: String(config.simVersion ?? '1.16'),
-        offset: '0',
-        count: String(config.maxRows ?? 2000),
-        race_mode: String(track.raceMode ?? config.raceMode ?? 6),
-        protected_track_value: (track.official ?? config.officialTracks ?? true) ? '1' : '0',
-      };
-      // One quad class only: VelociDrone looks up the class of the given model.
-      if (track.classModelId) { q.quad_class = '1'; q.model_id = String(track.classModelId); }
-      if (createdAfter) q.created_after = toMysql(createdAfter);
-      const json = await call(baseUrl, 'leaderboard', { post_data: new URLSearchParams(q).toString() });
-      return (json.tracktimes || []).map(normalizeRow).filter((r) => r.pilot && Number.isFinite(r.time));
+      return out.map(normalizeRow).filter((r) => r.pilot && Number.isFinite(r.time));
     },
     /** Quads and their class, for "quadClass" in config/tracks.json. */
     async getModels() {
