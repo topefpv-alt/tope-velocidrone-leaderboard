@@ -2,17 +2,19 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
-import { useAsync, dateTime, formatTime, leagueTime, leagueClock } from '../lib.js';
+import { useAsync, useSite, dateTime, formatTime, leagueTime, leagueClock } from '../lib.js';
 import { buildEvent, estimateSchedule, FORMATS, nextHeatFor, settingsFor, seedOrder as seedOrderOf, heatsStartAt } from '../../../engine/index.js';
 import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamLogo, TeamTag, Ticker, TimeGap } from '../components/ui.jsx';
 import { BracketView } from '../components/Bracket.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
 import { hasRole } from '../roles.jsx';
 import { withProfileTeams, raceView } from '../league.js';
+import { CustomTrackHowTo } from '../components/CustomTrackHowTo.jsx';
 
 export default function EventPage() {
   const { id } = useParams();
   const auth = useAuth();
+  const meta = useSite('meta');
   const data = useAsync(async () => {
     const [event, profiles, teams] = await Promise.all([api.event(id), api.profiles(), api.teams()]);
     const profileById = new Map(profiles.map((p) => [p.id, p]));
@@ -40,6 +42,8 @@ export default function EventPage() {
   try { built = buildEvent(event); } catch (err) { return <ErrorBox error={err} />; }
   // Team relay: heats and standings hold teams, which stand in for pilots ("view").
   const relay = built.unit === 'team';
+  // Custom (user-made) track: set on the race, or a league leaderboard track marked custom.
+  const customTrack = !!event.trackId && (event.settings?.trackOfficial === false || (meta.data?.tracks || []).some((t) => String(t.id) === String(event.trackId) && t.official === false));
   const view = raceView(event, built, teamById);
   const fmt = FORMATS[event.format];
   const s = settingsFor(event);
@@ -91,6 +95,7 @@ export default function EventPage() {
             </ol>
           )}
           <QualifyingBanner event={event} />
+          {customTrack && <CustomTrackHowTo name={event.trackName} id={event.trackId} />}
         </div>
         <div style={{ display: 'grid', gap: 12, justifyItems: 'end' }}>
           {event.status === 'open' && <Countdown to={event.startsAt} />}

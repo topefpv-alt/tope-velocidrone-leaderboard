@@ -4,6 +4,7 @@ import { useSite, dateOnly } from '../lib.js';
 import { Flag, Loading, Rel, Search, Time, TimeGap } from '../components/ui.jsx';
 import { Feed } from '../components/Feed.jsx';
 import { slugMap, slugOf } from '../leaderboard-utils.js';
+import { CustomTrackHowTo } from '../components/CustomTrackHowTo.jsx';
 import { useAuth } from '../auth.jsx';
 
 export default function Track() {
@@ -31,6 +32,7 @@ export default function Track() {
         <div>
           <h1>{t.name}</h1>
           <p className="lead">{rows.length} {meta?.registeredOnly ? 'FRL ' : ''}pilots{t.lastChange && <> · last new time <Rel iso={t.lastChange} /></>}</p>
+          {t.official === false && <CustomTrackHowTo name={t.name} id={t.id} />}
         </div>
         {rows[0] && (
           <div className="card glow" style={{ minWidth: 240 }}>
