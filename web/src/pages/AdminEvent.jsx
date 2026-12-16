@@ -57,8 +57,14 @@ export default function AdminEvent() {
   const nav = useNavigate();
   const auth = useAuth();
   const data = useAsync(async () => {
-    const [event, profiles, teams, meta] = await Promise.all([isNew ? null : api.event(id), api.profiles(), api.teams(), api.siteData('meta')]);
-    return { event, profiles: profiles.filter((p) => p.status === 'approved'), teams, tracks: meta?.tracks || [] };
+    const [event, profiles, teams, meta, listed] = await Promise.all([isNew ? null : api.event(id), api.profiles(), api.teams(), api.siteData('meta'), api.leaderboardTracks().catch(() => [])]);
+    // Every active leaderboard track, also ones added since the last leaderboard update.
+    const tracks = [...(meta?.tracks || [])];
+    for (const t of listed || []) {
+      if (t.removed_at || tracks.some((x) => String(x.id) === String(t.track_id))) continue;
+      tracks.push({ id: t.track_id, name: t.name, official: t.official !== false, raceMode: t.race_mode });
+    }
+    return { event, profiles: profiles.filter((p) => p.status === 'approved'), teams, tracks };
   }, [id]);
   const [form, setForm] = useState(null);
   const [error, setError] = useState(null);
@@ -110,6 +116,7 @@ export default function AdminEvent() {
     if (relay) { numeric.relay = true; numeric.teamSize = Math.min(8, Math.max(1, Number(s.teamSize) || 3)); }
     // Custom tracks need VelociDrone's "user track" flag when the times are read.
     if (form.trackOther) numeric.trackOfficial = !form.trackCustom;
+    else if (track?.official === false) numeric.trackOfficial = false;
     let qualifyingStatus;
     if (form.q.sync) {
       if (!form.trackId) return setError('Pick the track for qualifying.');
@@ -168,7 +175,7 @@ export default function AdminEvent() {
               ? setForm((f) => ({ ...f, trackOther: true, trackId: '', trackName: '' }))
               : setForm((f) => ({ ...f, trackOther: false, trackId: e.target.value })))}>
               <option value="">No track</option>
-              {tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              {tracks.map((t) => <option key={t.id} value={t.id}>{t.name}{t.official === false ? ' (custom)' : ''}</option>)}
               <option value="other">Another track (by VelociDrone id)…</option>
             </select>
           </label>
