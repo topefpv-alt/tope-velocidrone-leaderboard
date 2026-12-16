@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { useAsync } from './lib.js';
-import { buildEvent, computeRatings, teamRatings, pilotStats, addLeaderboardStats, badgesFor, PILOT_BADGES, TEAM_BADGES, START_RATING } from '../../engine/index.js';
+import { buildEvent, computeRatings, teamRatings, pilotStats, addLeaderboardStats, badgesFor, PILOT_BADGES, TEAM_BADGES, START_RATING, TIME_TRIAL_WEIGHT } from '../../engine/index.js';
 
 /** Who an event entry is across events: their profile, or a guest by name. */
 export const identity = (entry) => (entry.profileId ? `p:${entry.profileId}` : `g:${String(entry.name).toLowerCase()}`);
@@ -35,10 +35,10 @@ export function makeLeague(rawEvents, profiles, teams, vdPilots = []) {
     const idOf = new Map(ev.pilots.map((p) => [p.id, identity(p)]));
     ev.pilots.forEach((p) => names.set(identity(p), { name: profileById.get(p.profileId)?.display_name || p.name, profileId: p.profileId }));
     const b = built.get(ev.id);
-    // A finished time trial counts as one race: everyone with a time, in finishing order.
+    // A finished time trial nudges ratings a tiny bit: everyone with a time, in finishing order.
     if (ev.format === 'time_trial' && ev.status === 'finished') {
       const timed = (b.standings || []).filter((r) => r.time != null);
-      if (timed.length >= 2) heats.push({ at: ev.settings?.qualifying?.closesAt || ev.startsAt, entries: timed.map((r, i) => ({ pilotId: idOf.get(r.pilotId), position: i + 1 })).filter((e) => e.pilotId) });
+      if (timed.length >= 2) heats.push({ at: ev.settings?.qualifying?.closesAt || ev.startsAt, weight: TIME_TRIAL_WEIGHT, entries: timed.map((r, i) => ({ pilotId: idOf.get(r.pilotId), position: i + 1 })).filter((e) => e.pilotId) });
     }
     for (const h of b.heats || []) {
       const res = ev.results?.[h.id];

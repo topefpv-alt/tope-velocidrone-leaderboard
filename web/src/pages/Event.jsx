@@ -46,7 +46,7 @@ export default function EventPage() {
     event.format !== 'time_trial' && ['bracket', event.format === 'bump_up' ? 'Brackets' : 'Heats'],
     schedule.length > 0 && ['schedule', 'Schedule'],
     ['standings', 'Standings'],
-    event.teamEvent && ['teams', 'Teams'],
+    event.teamEvent && event.format !== 'time_trial' && ['teams', 'Teams'],
     ['pilots', `Pilots (${event.pilots.length})`],
   ].filter(Boolean);
   const active = tab || tabs[0][0];
@@ -67,7 +67,7 @@ export default function EventPage() {
       <div className="crumbs"><Link to="/events">Races</Link> / {fmt?.label}</div>
       <div className="event-hero">
         <div>
-          <div className="row" style={{ marginBottom: 12 }}><StatusBadge status={event.status} />{event.teamEvent && <span className="badge">Team race</span>}<span className="date muted">{dateTime(event.startsAt)}</span></div>
+          <div className="row" style={{ marginBottom: 12 }}><StatusBadge status={event.status} />{event.teamEvent && event.format !== 'time_trial' && <span className="badge">Team race</span>}<span className="date muted">{dateTime(event.startsAt)}</span></div>
           <h1>{event.name}</h1>
           <p className="lead">{event.description || fmt?.blurb}</p>
           <p className="dim small" style={{ marginTop: 8 }}>
@@ -186,12 +186,9 @@ function Standings({ event, built, name, country, teamById, meId }) {
 function TeamTable({ event, built, teamById }) {
   if (!built.teams.length) return <div className="notice">No team points yet. Only pilots who are in a team score for it.</div>;
   const max = Math.max(1, ...built.teams.map((t) => t.points));
-  const n = event.pilots.length;
   return (
     <>
-    <p className="muted small">{event.format === 'time_trial'
-      ? `Each pilot with a time scores by place: 1st gets ${n} points (one per entrant), 2nd ${Math.max(n - 1, 0)}, and so on. No lap in the window scores 0. A team's points are its pilots' points added up.`
-      : 'Every finish scores heat points for the pilot\'s team, using the race\'s points table. A team\'s points are its pilots\' points added up.'}</p>
+    <p className="muted small">Every finish scores heat points for the pilot's team, using the race's points table. A team's points are its pilots' points added up.</p>
     <div className="grid wide">
       {built.teams.map((t, i) => {
         const team = teamById.get(t.teamId);
