@@ -8,13 +8,15 @@ import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamLogo, TeamTag, Tic
 import { BracketView } from '../components/Bracket.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
 import { hasRole } from '../roles.jsx';
+import { withProfileTeams } from '../league.js';
 
 export default function EventPage() {
   const { id } = useParams();
   const auth = useAuth();
   const data = useAsync(async () => {
     const [event, profiles, teams] = await Promise.all([api.event(id), api.profiles(), api.teams()]);
-    return { event, profileById: new Map(profiles.map((p) => [p.id, p])), teamById: new Map(teams.map((t) => [t.id, t])) };
+    const profileById = new Map(profiles.map((p) => [p.id, p]));
+    return { event: event && withProfileTeams(event, profileById), profileById, teamById: new Map(teams.map((t) => [t.id, t])) };
   }, [id]);
   const [tab, setTab] = useState(null);
   const [heat, setHeat] = useState(null);
@@ -182,9 +184,14 @@ function Standings({ event, built, name, country, teamById, meId }) {
 }
 
 function TeamTable({ event, built, teamById }) {
-  if (!built.teams.length) return <div className="notice">No team points yet. Pilots need a team on their entry.</div>;
+  if (!built.teams.length) return <div className="notice">No team points yet. Only pilots who are in a team score for it.</div>;
   const max = Math.max(1, ...built.teams.map((t) => t.points));
+  const n = event.pilots.length;
   return (
+    <>
+    <p className="muted small">{event.format === 'time_trial'
+      ? `Each pilot with a time scores by place: 1st gets ${n} points (one per entrant), 2nd ${Math.max(n - 1, 0)}, and so on. No lap in the window scores 0. A team's points are its pilots' points added up.`
+      : 'Every finish scores heat points for the pilot\'s team, using the race\'s points table. A team\'s points are its pilots\' points added up.'}</p>
     <div className="grid wide">
       {built.teams.map((t, i) => {
         const team = teamById.get(t.teamId);
@@ -197,6 +204,7 @@ function TeamTable({ event, built, teamById }) {
         );
       })}
     </div>
+    </>
   );
 }
 

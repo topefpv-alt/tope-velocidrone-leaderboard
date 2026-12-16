@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { api } from '../api.js';
 import { useAsync, useSite, dateTime } from '../lib.js';
-import { Countdown, Flag, StatusBadge, Time, Rel } from '../components/ui.jsx';
+import { Countdown, Flag, StatusBadge, Time, Rel, TeamLogo } from '../components/ui.jsx';
+import { useLeague } from '../league.js';
 import { Feed } from '../components/Feed.jsx';
 import { slugMap } from '../leaderboard-utils.js';
 import { TrackCard } from './Tracks.jsx';
@@ -12,6 +13,7 @@ export default function Home() {
   const meta = useSite('meta');
   const history = useSite('history');
   const pilots = useSite('pilots');
+  const league = useLeague();
   const events = useAsync(() => api.events(), [auth.approved]);
   const tracks = meta.data?.tracks || [];
   const recordsBroken = (history.data || []).filter((e) => e.record).length;
@@ -78,6 +80,7 @@ export default function Home() {
           <h2>Latest results <Link className="more" to="/history">History →</Link></h2>
           <Feed events={(history.data || []).slice(0, 12)} pilotSlugs={slugMap(pilots.data)} />
         </section>
+        <div>
         <section>
           <h2>Top pilots <Link className="more" to="/pilots">All →</Link></h2>
           <div className="table-wrap">
@@ -96,7 +99,37 @@ export default function Home() {
           <p className="muted small">Score adds up 1000 × record ÷ your time on every track.</p>
           {meta.data && <p className="dim small">Leaderboards updated <Rel iso={meta.data.updatedAt} />.</p>}
         </section>
+        <TopTeams L={league.data} />
+        </div>
       </div>
     </>
+  );
+}
+
+/** League teams by team rating (average of the top 3 pilot ratings), with the all-pilot average under it. */
+function TopTeams({ L }) {
+  const rows = (L?.teamTable || []).filter((t) => t.rating != null).slice(0, 5);
+  if (!rows.length) return null;
+  return (
+    <section>
+      <h2>Top teams <Link className="more" to="/teams">All teams →</Link></h2>
+      <div className="table-wrap">
+        <table>
+          <tbody>
+            {rows.map((t) => {
+              const team = L.teamById.get(t.teamId);
+              return (
+                <tr key={t.teamId} className={t.rank === 1 ? 'podium-1' : ''}>
+                  <td className={`pos pos-${t.rank}`}>{t.rank}</td>
+                  <td><span className="pilot-cell"><TeamLogo team={team} size={20} /><Link to="/teams" style={{ color: team?.color }}>{team?.name || 'Team'}</Link>{team?.tag && <span className="badge">{team.tag}</span>}</span><span className="dim small">{t.members} pilots</span></td>
+                  <td className="num" style={{ textAlign: 'right' }}><span className="team-rating">{t.rating}</span><span className="team-total">all-pilot avg {t.average}</span></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">Team rating is the average of the team's 3 best pilot ratings.</p>
+    </section>
   );
 }

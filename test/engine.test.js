@@ -150,3 +150,13 @@ test('heat times: 1 min between heats of the same pilots, 3 min for new pilots, 
   assert.equal(nextHeatFor(s, 'a').heat.id, 'h2');
   assert.deepEqual(estimateSchedule({ ...live, status: 'finished' }, heats, now), []);
 });
+
+test('team points come from the pilots\' teams when the event has no team list (time trial by place)', () => {
+  const ev = { id: 'tt', format: 'time_trial', teamEvent: true, status: 'live', pilots: [
+    { id: 'a', name: 'A', team: 't1', seedTime: 30 }, { id: 'b', name: 'B', team: 't2', seedTime: 31 },
+    { id: 'c', name: 'C', team: 't1', seedTime: 32 }, { id: 'd', name: 'D', team: 't2' }, { id: 'e', name: 'E' },
+  ] };
+  const built = buildEvent(ev);
+  assert.deepEqual(built.teams.map((t) => [t.teamId, t.points, t.pilots]), [['t1', 5 + 3, 2], ['t2', 4, 2]]);
+  assert.deepEqual(buildEvent({ ...ev, teamEvent: false }).teams, []);
+});

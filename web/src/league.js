@@ -13,8 +13,15 @@ export function useLeague() {
   }, []);
 }
 
-export function makeLeague(events, profiles, teams, vdPilots = []) {
+/** Entries saved without a team (signed up before joining one) ride for the pilot's current team. */
+export function withProfileTeams(event, profileById) {
+  if (!event.teamEvent) return event;
+  return { ...event, pilots: event.pilots.map((p) => (p.team || !p.profileId ? p : { ...p, team: profileById.get(p.profileId)?.team_id || null })) };
+}
+
+export function makeLeague(rawEvents, profiles, teams, vdPilots = []) {
   const profileById = new Map(profiles.map((p) => [p.id, p]));
+  const events = rawEvents.map((ev) => withProfileTeams(ev, profileById));
   const teamById = new Map(teams.map((t) => [t.id, t]));
   const built = new Map();
   for (const ev of events) {
@@ -28,6 +35,11 @@ export function makeLeague(events, profiles, teams, vdPilots = []) {
     const idOf = new Map(ev.pilots.map((p) => [p.id, identity(p)]));
     ev.pilots.forEach((p) => names.set(identity(p), { name: profileById.get(p.profileId)?.display_name || p.name, profileId: p.profileId }));
     const b = built.get(ev.id);
+    // A finished time trial counts as one race: everyone with a time, in finishing order.
+    if (ev.format === 'time_trial' && ev.status === 'finished') {
+      const timed = (b.standings || []).filter((r) => r.time != null);
+      if (timed.length >= 2) heats.push({ at: ev.settings?.qualifying?.closesAt || ev.startsAt, entries: timed.map((r, i) => ({ pilotId: idOf.get(r.pilotId), position: i + 1 })).filter((e) => e.pilotId) });
+    }
     for (const h of b.heats || []) {
       const res = ev.results?.[h.id];
       if (res?.entries?.length) heats.push({ at: res.completedAt || ev.startsAt, entries: res.entries.map((e) => ({ ...e, pilotId: idOf.get(e.pilotId) })).filter((e) => e.pilotId) });

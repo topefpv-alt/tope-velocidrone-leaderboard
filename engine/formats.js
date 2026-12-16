@@ -249,9 +249,11 @@ function buildTimeTrial(event) {
 
 /** Team standings: every member's heat points count for the team. Time trials score by place. */
 export function teamStandings(event, built) {
-  if (!event.teams?.length) return [];
+  // Teams come from the event's list when it has one, otherwise from the teams its pilots ride for.
+  const teamIds = event.teams?.length ? event.teams.map((t) => t.id) : event.teamEvent ? [...new Set(event.pilots.map((p) => p.team).filter(Boolean))] : [];
+  if (!teamIds.length) return [];
   const teamOf = new Map(event.pilots.map((p) => [p.id, p.team]));
-  const totals = new Map(event.teams.map((t) => [t.id, { teamId: t.id, points: 0, pilots: 0 }]));
+  const totals = new Map(teamIds.map((id) => [id, { teamId: id, points: 0, pilots: 0 }]));
   for (const p of event.pilots) if (totals.has(p.team)) totals.get(p.team).pilots++;
   if (event.format === 'time_trial') {
     const n = built.standings.length;
