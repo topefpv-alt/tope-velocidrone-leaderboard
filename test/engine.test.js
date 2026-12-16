@@ -170,3 +170,25 @@ test('a weighted heat (time trial) moves ratings only a little and adds no heats
   assert.ok(tt.rating - 1500 > 0 && tt.rating - 1500 <= 3);
   assert.equal(tt.heats, 0);
 });
+
+test('team relay: teams race in heats, standings and team points are per team', () => {
+  const ps = [['a', 'red'], ['b', 'red'], ['c', 'blue'], ['d', 'blue'], ['e', 'green'], ['f', null]].map(([id, team]) => ({ id, name: id, team }));
+  const ev = { id: 'tr', format: 'team_relay', teamEvent: true, status: 'live', settings: { heatSize: 4, rounds: 2 }, pilots: ps, results: {} };
+  let built = buildEvent(ev);
+  assert.equal(built.heats.length, 2);
+  assert.deepEqual([...built.heats[0].slots].sort(), ['blue', 'green', 'red']);
+  const h = built.heats[0];
+  ev.results[h.id] = { entries: [{ pilotId: 'blue', position: 1, time: 250.1 }, { pilotId: 'red', position: 2 }, { pilotId: 'green', position: 3 }] };
+  assert.deepEqual(validateHeatResult(h, ev.results[h.id].entries), []);
+  built = buildEvent(ev);
+  assert.deepEqual(built.standings.map((r) => [r.pilotId, r.points]), [['blue', 10], ['red', 7], ['green', 5]]);
+  assert.deepEqual(built.teams.map((t) => [t.teamId, t.points, t.pilots]), [['blue', 10, 2], ['red', 7, 2], ['green', 5, 1]]);
+});
+
+test('teammates in a relay are not rated against each other', () => {
+  const heat = { weight: 0.25, entries: [{ pilotId: 'a', position: 1, group: 'red' }, { pilotId: 'b', position: 1, group: 'red' }, { pilotId: 'c', position: 2, group: 'blue' }] };
+  const t = computeRatings([heat]);
+  assert.equal(t.get('a').rating, t.get('b').rating);
+  assert.ok(t.get('a').rating > 1500 && t.get('a').rating < 1510);
+  assert.ok(t.get('c').rating < 1500);
+});

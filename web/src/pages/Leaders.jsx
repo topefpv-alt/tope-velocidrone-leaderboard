@@ -16,7 +16,7 @@ export default function Leaders() {
     <>
       <div className="kicker">League table</div>
       <h1>Ratings</h1>
-      <p className="lead">Pilot rating moves with every heat: beating a higher-rated pilot earns more. A team's rating is the average of its three best pilots; the average of all its pilots is shown underneath.</p>
+      <p className="lead">Pilot rating moves with every heat: beating a higher-rated pilot earns more. A finished time trial moves it a tenth as much, and a team relay a quarter as much. Team rating moves only with team relay races; under it are the averages of the team's 3 best pilots and of all its pilots.</p>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'pilots'} onClick={() => setTab('pilots')}>Pilots</button>
         <button role="tab" aria-selected={tab === 'teams'} onClick={() => setTab('teams')}>Teams</button>
@@ -75,7 +75,7 @@ function TeamTable({ L }) {
               <tr key={t.teamId} className={topClass(i)}>
                 <td className={`pos pos-${i + 1}`}>{i + 1}</td>
                 <td><span className="pilot-cell"><TeamLogo team={team} size={22} /><Link to={`/teams#${t.teamId}`}><b>{team?.name}</b></Link>{team?.tag && <span className="badge">{team.tag}</span>}<MiniBadges earned={L.teamBadges(t.teamId)} /></span></td>
-                <td className="num"><span className="team-rating rating">{t.rating}</span><span className="team-total">all-pilot avg {t.average}</span></td>
+                <td className="num"><span className="team-rating rating">{t.rating}</span><span className="team-total">{L.teamLine(t)}</span></td>
                 <td className="num">{t.members}</td>
                 <td className="hide-sm muted small">{top.map((x) => `${x.p?.display_name ?? '?'} ${x.r}`).join(' · ')}</td>
               </tr>

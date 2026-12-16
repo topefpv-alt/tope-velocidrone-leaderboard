@@ -25,6 +25,12 @@ export const FORMATS = {
     blurb: 'Several rounds of heats with mixed line-ups. Points for every finish, most points wins.',
     defaults: { heatSize: 4, rounds: 4, pointsTable: [10, 7, 5, 3, 2, 1, 0, 0] },
   },
+  team_relay: {
+    label: 'Team relay',
+    blurb: 'VelociDrone team races: up to 4 teams per heat, each team flies as a relay. Enter the team finishing order and team time. Points per place, most points wins.',
+    defaults: { heatSize: 4, rounds: 1, pointsTable: [10, 7, 5, 3, 2, 1, 0, 0] },
+    teams: true,
+  },
   time_trial: {
     label: 'Time trial',
     blurb: 'Fastest lap time wins. Times can be typed in or taken from the VelociDrone leaderboard.',
@@ -233,6 +239,23 @@ function buildPoints(event, s, results) {
   return { rounds, standings, complete: allHeats.every((h) => h.status === 'done') };
 }
 
+// ---------------------------------------------------------------- team relay
+
+/** The teams in a relay: every team that has an entered pilot, in sign-up order. */
+export function relayTeams(event) {
+  return [...new Set(event.pilots.map((p) => p.team).filter(Boolean))];
+}
+
+/**
+ * Team relay: the racers are teams, not pilots. Heats, results and standings use team
+ * ids where other formats use pilot ids (a result entry's pilotId is the team id).
+ */
+function buildTeamRelay(event, s, results) {
+  const teams = relayTeams(event).map((id) => ({ id }));
+  const built = buildPoints({ ...event, pilots: teams }, s, results);
+  return { ...built, unit: 'team' };
+}
+
 // ---------------------------------------------------------------- time trial
 
 function buildTimeTrial(event) {
@@ -250,6 +273,10 @@ function buildTimeTrial(event) {
 /** Team standings: every member's heat points count for the team. Time trials are individual only. */
 export function teamStandings(event, built) {
   if (event.format === 'time_trial') return [];
+  if (event.format === 'team_relay') {
+    const count = (id) => event.pilots.filter((p) => p.team === id).length;
+    return built.standings.map((r) => ({ teamId: r.pilotId, points: r.points, pilots: count(r.pilotId), wins: r.wins, bestTime: Number.isFinite(r.bestTime) ? r.bestTime : null }));
+  }
   // Teams come from the event's list when it has one, otherwise from the teams its pilots ride for.
   const teamIds = event.teams?.length ? event.teams.map((t) => t.id) : event.teamEvent ? [...new Set(event.pilots.map((p) => p.team).filter(Boolean))] : [];
   if (!teamIds.length) return [];
@@ -276,6 +303,7 @@ export function buildEvent(event) {
     case 'bump_up': built = buildBumpUp(event, s, results); break;
     case 'single_elim': built = buildElimination(event, s, results); break;
     case 'points': built = buildPoints(event, s, results); break;
+    case 'team_relay': built = buildTeamRelay(event, s, results); break;
     case 'time_trial': built = buildTimeTrial(event); break;
     default: throw new Error(`Unknown race format "${event.format}"`);
   }

@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { useAsync } from './lib.js';
-import { buildEvent, computeRatings, teamRatings, pilotStats, addLeaderboardStats, badgesFor, PILOT_BADGES, TEAM_BADGES, START_RATING, TIME_TRIAL_WEIGHT } from '../../engine/index.js';
+import { buildEvent, computeRatings, teamRatings, pilotStats, addLeaderboardStats, badgesFor, PILOT_BADGES, TEAM_BADGES, START_RATING, TIME_TRIAL_WEIGHT, RELAY_PILOT_WEIGHT } from '../../engine/index.js';
 
 /** Who an event entry is across events: their profile, or a guest by name. */
 export const identity = (entry) => (entry.profileId ? `p:${entry.profileId}` : `g:${String(entry.name).toLowerCase()}`);
@@ -30,6 +30,7 @@ export function makeLeague(rawEvents, profiles, teams, vdPilots = []) {
 
   // ----- pilot ratings: every finished heat, oldest race first
   const heats = [];
+  const teamHeats = [];
   const names = new Map();
   for (const ev of [...events].sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
     const idOf = new Map(ev.pilots.map((p) => [p.id, identity(p)]));
@@ -39,6 +40,19 @@ export function makeLeague(rawEvents, profiles, teams, vdPilots = []) {
     if (ev.format === 'time_trial' && ev.status === 'finished') {
       const timed = (b.standings || []).filter((r) => r.time != null);
       if (timed.length >= 2) heats.push({ at: ev.settings?.qualifying?.closesAt || ev.startsAt, weight: TIME_TRIAL_WEIGHT, entries: timed.map((r, i) => ({ pilotId: idOf.get(r.pilotId), position: i + 1 })).filter((e) => e.pilotId) });
+    }
+    // Team relay: teams race each other (team rating); every pilot of a team gets a small
+    // share (RELAY_PILOT_WEIGHT) of a head-to-head result against the other teams' pilots.
+    if (ev.format === 'team_relay') {
+      for (const h of b.heats || []) {
+        const res = ev.results?.[h.id];
+        if (!res?.entries?.length) continue;
+        const at = res.completedAt || ev.startsAt;
+        teamHeats.push({ at, entries: res.entries.map((e) => ({ pilotId: e.pilotId, position: e.position, dnf: e.dnf })) });
+        const entries = res.entries.flatMap((e) => ev.pilots.filter((p) => p.team === e.pilotId).map((p) => ({ pilotId: idOf.get(p.id), position: e.position, dnf: e.dnf, group: e.pilotId })));
+        heats.push({ at, weight: RELAY_PILOT_WEIGHT, entries });
+      }
+      continue;
     }
     for (const h of b.heats || []) {
       const res = ev.results?.[h.id];
@@ -54,7 +68,16 @@ export function makeLeague(rawEvents, profiles, teams, vdPilots = []) {
   // ----- team ratings: average of the top 3 members, plus the average of all members
   const approved = profiles.filter((p) => p.status === 'approved');
   const members = new Map(teams.map((t) => [t.id, approved.filter((p) => p.team_id === t.id).map((p) => profileKey(p.id))]));
-  const teamTable = teamRatings(teams, members, new Map(ratings.map((r) => [r.pilotId, r.rating])));
+  // Team rating comes from team races (Elo between teams, everyone starts at START_RATING).
+  // Under it: the average of the team's 3 best pilot ratings, and of all its pilots.
+  const teamElo = computeRatings(teamHeats);
+  const teamTable = teamRatings(teams, members, new Map(ratings.map((r) => [r.pilotId, r.rating])))
+    .map((t) => {
+      const elo = teamElo.get(t.teamId);
+      return { ...t, top3: t.rating, rating: elo || t.members ? elo?.rating ?? START_RATING : null, teamRaces: elo?.heats || 0, peak: elo?.peak ?? null };
+    })
+    .sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || (b.top3 ?? -1) - (a.top3 ?? -1))
+    .map((t, i) => ({ ...t, rank: t.rating == null ? null : i + 1 }));
 
   // ----- achievements
   const stats = pilotStats({ events, built, identity, ratings: ratingTable });
@@ -72,6 +95,7 @@ export function makeLeague(rawEvents, profiles, teams, vdPilots = []) {
   const teamBadges = (id) => badgesFor(TEAM_BADGES, teamStats.get(id) || {});
 
   return {
+    teamLine: (t) => (t?.top3 != null ? `top-3 pilots ${t.top3} · all ${t.average}` : 'no pilots yet'),
     events, profiles, teams, profileById, teamById, built, ratings, ratingByKey, members, teamTable, teamStats,
     stats, pilotBadges, teamBadges, startRating: START_RATING, vdPilots,
     // A member's VelociDrone leaderboard entry, and the member behind a VelociDrone name.

@@ -65,7 +65,7 @@ create table if not exists public.events (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(name) between 1 and 80),
   description text not null default '' check (char_length(description) <= 2000),
-  format text not null check (format in ('bump_up', 'single_elim', 'points', 'time_trial')),
+  format text not null check (format in ('bump_up', 'single_elim', 'points', 'time_trial', 'team_relay')),
   status text not null default 'draft' check (status in ('draft', 'open', 'live', 'finished')),
   starts_at timestamptz not null,
   track_id integer,
@@ -77,6 +77,9 @@ create table if not exists public.events (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Upgrade: race formats added later (team_relay).
+alter table public.events drop constraint if exists events_format_check;
+alter table public.events add constraint events_format_check check (format in ('bump_up', 'single_elim', 'points', 'time_trial', 'team_relay'));
 -- Automatic qualifying: progress written by the update job (service key); a race manager clears it to reopen.
 alter table public.events add column if not exists qualifying_status jsonb;
 

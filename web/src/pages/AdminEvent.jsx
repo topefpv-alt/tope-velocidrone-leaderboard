@@ -13,6 +13,7 @@ const SETTING_FIELDS = {
   bump_up: [['bracketSize', 'Pilots per bracket', 2, 8], ['bumpCount', 'Bump up from each bracket', 1, 6], ['heatsPerBracket', 'Heats per bracket', 1, 6]],
   single_elim: [['heatSize', 'Pilots per heat', 2, 8], ['advanceCount', 'Advance from each heat', 1, 6]],
   points: [['heatSize', 'Pilots per heat', 2, 8], ['rounds', 'Rounds', 1, 12]],
+  team_relay: [['heatSize', 'Teams per heat', 2, 4], ['rounds', 'Rounds', 1, 12]],
   time_trial: [],
 };
 
@@ -82,7 +83,7 @@ export default function AdminEvent() {
     } else if (event?.settings?.qualifying) {
       qualifyingStatus = null;
     }
-    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: fromLeagueInput(form.startsLocal) || new Date().toISOString(), trackId: form.trackId ? Number(String(form.trackId).trim()) : null, trackName: track?.name || (form.trackOther ? (form.trackName || '').trim().slice(0, 80) || null : null), teamEvent: form.format !== 'time_trial' && form.teamEvent, settings: numeric, ...(qualifyingStatus !== undefined ? { qualifyingStatus } : {}) };
+    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: fromLeagueInput(form.startsLocal) || new Date().toISOString(), trackId: form.trackId ? Number(String(form.trackId).trim()) : null, trackName: track?.name || (form.trackOther ? (form.trackName || '').trim().slice(0, 80) || null : null), teamEvent: form.format === 'team_relay' || (form.format !== 'time_trial' && form.teamEvent), settings: numeric, ...(qualifyingStatus !== undefined ? { qualifyingStatus } : {}) };
     try {
       if (!isNew && event.format !== form.format && Object.keys(event.results || {}).length && !confirm('Changing the format makes existing heat results meaningless. Continue?')) return;
       const savedEv = await api.saveEvent(payload);
@@ -143,7 +144,8 @@ export default function AdminEvent() {
           )}
         </div>
         <label className="field" style={{ marginTop: 14 }}>Description<textarea rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder={FORMATS[form.format].blurb} /></label>
-        {form.format !== 'time_trial' && <label className="row" style={{ marginTop: 14, cursor: 'pointer' }}><input type="checkbox" checked={form.teamEvent} onChange={(e) => set('teamEvent', e.target.checked)} /> Team race: every finish also scores for the pilot's team</label>}
+        {form.format === 'team_relay' && <p className="dim small" style={{ marginTop: 14 }}>Pilots sign up as usual and race for the team on their profile. Each heat, enter the order the teams finished in and the team time. The result changes the team rating, and each team pilot's own rating a little.</p>}
+        {!['time_trial', 'team_relay'].includes(form.format) && <label className="row" style={{ marginTop: 14, cursor: 'pointer' }}><input type="checkbox" checked={form.teamEvent} onChange={(e) => set('teamEvent', e.target.checked)} /> Team race: every finish also scores for the pilot's team</label>}
         <div className="qual-box">
           <label className="row" style={{ cursor: 'pointer' }}><input type="checkbox" checked={form.q.sync} onChange={(e) => set('q', { ...form.q, sync: e.target.checked })} /> {form.format === 'time_trial'
             ? <><b>Time trial window:</b> open and close at set times (hours, days or weeks); times come from the VelociDrone leaderboard of the race track</>

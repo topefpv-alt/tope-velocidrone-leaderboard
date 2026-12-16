@@ -66,7 +66,10 @@ export function pilotStats({ events, built, identity, ratings }) {
         if (i === 0) get(k).raceWins++;
       });
     }
-    if (ev.teamEvent) {
+    if (ev.format === 'team_relay') {
+      const raced = new Set(b.heats.flatMap((h) => (ev.results?.[h.id]?.entries || []).map((e) => e.pilotId)));
+      for (const p of ev.pilots) if (p.team && raced.has(p.team)) get(idOf.get(p.id)).teamRaces++;
+    } else if (ev.teamEvent) {
       for (const p of ev.pilots) if (p.team && b.heats.some((h) => ev.results?.[h.id]?.entries?.some((e) => e.pilotId === p.id))) get(idOf.get(p.id)).teamRaces++;
     }
     if (ev.format === 'bump_up') {

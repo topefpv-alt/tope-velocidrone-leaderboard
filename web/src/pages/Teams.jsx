@@ -47,7 +47,7 @@ function TeamCard({ team, L, canManage, isManager, auth, reload, me }) {
         <TeamLogo team={team} size={44} />
         <h3 style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={team.name}>{team.name}</h3>{team.tag && <span className="badge">{team.tag}</span>}
         <span className="spacer" />
-        {stat?.rating != null && <span style={{ textAlign: 'right' }}><span className="team-rating">{stat.rating}</span><span className="team-total">all-pilot avg {stat.average}</span></span>}
+        {stat?.rating != null && <span style={{ textAlign: 'right' }}><span className="team-rating">{stat.rating}</span><span className="team-total">{L.teamLine(stat)}</span></span>}
       </div>
       <div className="dim small" style={{ marginTop: 4 }}>{stat?.rank ? `#${stat.rank} team` : 'Unrated'} · {members.length} pilots{managers.length ? ` · managed by ${managers.map((m) => m.p.display_name).join(', ')}` : ''}</div>
       <div style={{ margin: '14px 0' }}><BadgeWall earned={L.teamBadges(team.id)} kind="team" showLocked={false} /></div>

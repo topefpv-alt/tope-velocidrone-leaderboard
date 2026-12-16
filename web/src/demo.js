@@ -3,7 +3,7 @@
 import { buildEvent } from '../../engine/index.js';
 import { checkLogo } from './logo.js';
 
-const KEY = 'vd-demo-db-v5';
+const KEY = 'vd-demo-db-v6';
 const SESSION = 'vd-demo-session';
 const uid = () => crypto.randomUUID();
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -58,6 +58,8 @@ function seed() {
     mkEvent({ name: 'Winter Bump-Up Cup', format: 'bump_up', status: 'finished', startsAt: new Date(now - 7 * day).toISOString(), settings: { bracketSize: 4, bumpCount: 2, heatsPerBracket: 3 }, description: 'Qualify, then fight your way up from the bottom bracket. Top 2 of every bracket bump up.' }, 16, { play: Infinity }),
     mkEvent({ name: 'Friday Night Elimination', format: 'single_elim', status: 'live', startsAt: new Date(now - 2 * 3600e3).toISOString(), settings: { heatSize: 4, advanceCount: 2 }, description: 'Heats of four, top two go through. Live now.' }, 16, { play: 5 }),
     mkEvent({ name: 'Team Clash #3', format: 'points', status: 'open', teamEvent: true, startsAt: new Date(now + 3 * day).toISOString(), settings: { heatSize: 4, rounds: 3 }, description: 'Four teams, three rounds. Every finish scores for your team.', trackId: 1387, trackName: 'Track 1387' }, 12, { seeded: false }),
+    mkEvent({ name: 'Team Relay Night #1', format: 'team_relay', status: 'finished', teamEvent: true, startsAt: new Date(now - 4 * day).toISOString(), settings: { heatSize: 4, rounds: 3 }, description: 'VelociDrone team relays: four teams per heat, three rounds.' }, 20, { play: Infinity }),
+    mkEvent({ name: 'Team Relay Night #2', format: 'team_relay', status: 'live', teamEvent: true, startsAt: new Date(now - 20 * 60e3).toISOString(), settings: { heatSize: 4, rounds: 3 }, description: 'Round 2 coming up.' }, 20, { play: 1 }),
     mkEvent({ name: 'Bump-Up Open #2', format: 'bump_up', status: 'open', startsAt: new Date(now + 9 * day).toISOString(), settings: { bracketSize: 4, bumpCount: 2, heatsPerBracket: 3 }, description: 'Sign up now. Seeding from Track 2207 lap times.' }, 9, { seeded: false }),
     mkEvent({ name: 'Time Trial: Mock Track A', format: 'time_trial', status: 'live', startsAt: new Date(now - 1 * day).toISOString(), trackId: 1001, trackName: 'Mock Track A', description: 'Best lap by Sunday night wins.',
       settings: { qualifying: { sync: true, opensAt: new Date(now - 1 * day).toISOString(), closesAt: new Date(now + 2 * day).toISOString() } },
@@ -70,13 +72,20 @@ function seed() {
 /** Fill in heat results: better skill tends to win, with some luck. */
 function play(ev, maxHeats, r) {
   const skill = new Map(ev.pilots.map((p) => [p.id, p.skill]));
+  // Team relays race teams: a team is as good as its pilots on average.
+  for (const p of ev.pilots) if (p.team && !skill.has(p.team)) { const crew = ev.pilots.filter((x) => x.team === p.team); skill.set(p.team, crew.reduce((n, x) => n + x.skill, 0) / crew.length); }
+  const relayLegs = (id) => (ev.format === 'team_relay' ? ev.pilots.filter((x) => x.team === id).length : 1);
   for (let n = 0; n < maxHeats; n++) {
     const built = buildEvent(ev);
     if (!built.nextHeat) break;
     const order = [...built.nextHeat.slots].sort((a, b) => (skill.get(b) + r() * 0.6) - (skill.get(a) + r() * 0.6));
     ev.results[built.nextHeat.id] = {
       completedAt: new Date(Date.parse(ev.startsAt) + n * 6 * 60e3).toISOString(),
-      entries: order.map((pilotId, i) => ({ pilotId, position: i + 1, time: +(57 + i * 0.6 + (1 - skill.get(pilotId)) * 6 + r() * 2).toFixed(3) })),
+      entries: (() => {
+        // Faster finishers have faster times.
+        const times = order.map((pilotId, i) => +(relayLegs(pilotId) * (57 + i * 0.6 + (1 - skill.get(pilotId)) * 6 + r() * 2)).toFixed(3)).sort((a, b) => a - b);
+        return order.map((pilotId, i) => ({ pilotId, position: i + 1, time: times[i] }));
+      })(),
     };
   }
 }

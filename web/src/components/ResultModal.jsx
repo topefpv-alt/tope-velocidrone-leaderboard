@@ -4,7 +4,15 @@ import { validateHeatResult } from '../../../engine/index.js';
 import { ErrorBox, Modal } from './ui.jsx';
 
 /** Admin: enter or clear the finishing order of one heat. */
-export function ResultModal({ event, heat, onClose, onSaved }) {
+/** "83.456", "1:23.456" or "1:02:03.4" → seconds; blank → null; anything else → NaN. */
+export function parseRaceTime(v) {
+  const t = String(v ?? '').trim();
+  if (!t) return null;
+  if (!/^(\d+:){0,2}\d+(\.\d+)?$/.test(t)) return NaN;
+  return t.split(':').reduce((acc, part) => acc * 60 + Number(part), 0);
+}
+
+export function ResultModal({ event, heat, onClose, onSaved, relay = false }) {
   const existing = event.results?.[heat.id]?.entries;
   const [rows, setRows] = useState(() => heat.slots.map((id, i) => {
     const e = existing?.find((x) => x.pilotId === id);
@@ -25,8 +33,10 @@ export function ResultModal({ event, heat, onClose, onSaved }) {
     setRows(rows.map((r) => (r.pilotId === rows[i].pilotId ? { ...r, position: swap.position } : r.pilotId === swap.pilotId ? { ...r, position: rows[i].position } : r)));
   };
   const save = async () => {
-    const entries = rows.map((r) => ({ pilotId: r.pilotId, position: Number(r.position), ...(r.time !== '' && Number.isFinite(Number(r.time)) ? { time: Number(r.time) } : {}), ...(r.dnf ? { dnf: true } : {}) }));
-    const problems = validateHeatResult(heat, entries);
+    const bad = rows.find((r) => Number.isNaN(parseRaceTime(r.time)));
+    if (bad) return setError(`Time "${bad.time}" isn't a time. Use seconds (83.456) or minutes:seconds (1:23.456).`);
+    const entries = rows.map((r) => { const t = parseRaceTime(r.time); return { pilotId: r.pilotId, position: Number(r.position), ...(t != null ? { time: t } : {}), ...(r.dnf ? { dnf: true } : {}) }; });
+    const problems = validateHeatResult(heat, entries).map((x) => (relay ? x.replace(/pilot/g, 'team') : x));
     if (problems.length) return setError(problems.join(' '));
     setBusy(true);
     try { await api.setHeatResult(event.id, heat.id, { entries, completedAt: new Date().toISOString() }); onSaved(); }
@@ -39,8 +49,10 @@ export function ResultModal({ event, heat, onClose, onSaved }) {
   const sorted = rows.map((r, i) => ({ r, i })).sort((a, b) => a.r.position - b.r.position);
   return (
     <Modal title={`Result · ${heat.name}`} onClose={onClose}>
-      <p className="muted small">Set the finishing order with the arrows or type positions. Lap time is optional and breaks points ties.</p>
-      <div className="result-row dim small"><span>Pilot</span><span>Pos</span><span>Time (s)</span><span>DNF</span></div>
+      <p className="muted small">{relay
+        ? 'Set the order the teams finished in, with the arrows or by typing positions. Team time is the total relay time from VelociDrone (1:23.456 or seconds). It is optional and breaks points ties.'
+        : 'Set the finishing order with the arrows or type positions. Lap time (seconds or 1:23.456) is optional and breaks points ties.'}</p>
+      <div className="result-row dim small"><span>{relay ? 'Team' : 'Pilot'}</span><span>Pos</span><span>{relay ? 'Team time' : 'Time'}</span><span>DNF</span></div>
       {sorted.map(({ r, i }) => (
         <div className="result-row" key={r.pilotId}>
           <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
@@ -49,7 +61,7 @@ export function ResultModal({ event, heat, onClose, onSaved }) {
             <b>{name(r.pilotId)}</b>
           </span>
           <input type="number" min="1" max={rows.length} value={r.position} onChange={(e) => update(i, 'position', e.target.value)} />
-          <input type="number" step="0.001" min="0" value={r.time} placeholder="—" onChange={(e) => update(i, 'time', e.target.value)} />
+          <input inputMode="decimal" value={r.time} placeholder="—" onChange={(e) => update(i, 'time', e.target.value)} />
           <input type="checkbox" checked={r.dnf} onChange={(e) => update(i, 'dnf', e.target.checked)} />
         </div>
       ))}
