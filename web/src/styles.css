@@ -140,6 +140,10 @@ input[type=checkbox] { width: auto; accent-color: var(--pink); }
 input[type=color] { padding: 2px; height: 40px; }
 label.field { display: flex; flex-direction: column; gap: 6px; font: 600 11.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 label.field .hint { font: 400 12px var(--body); letter-spacing: 0; text-transform: none; color: var(--dim); }
+label.field .hint.ok-text, .ok-text { color: #3ee08f; }
+label.field .hint.warn-text, .warn-text { color: #ffb347; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--cyan, #22d3ee); text-decoration: underline; cursor: pointer; }
+.member-edit td { background: rgba(124, 92, 255, .06); white-space: normal; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
 .search { max-width: 320px; }
 .error { color: var(--danger); background: rgba(255, 77, 94, .1); border: 1px solid rgba(255, 77, 94, .35); padding: 10px 14px; border-radius: 10px; }

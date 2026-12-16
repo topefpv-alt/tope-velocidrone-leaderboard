@@ -53,6 +53,7 @@ export function PilotCard({ L, profile }) {
       <p className="dim small" style={{ marginTop: -4 }}>
         Pilot rating comes from FRL races (everyone starts at {L.startRating}). Pilot score comes from the VelociDrone leaderboards of the league's tracks.
         {!profile.velocidrone_name && ' No VelociDrone name on this profile yet, so no leaderboard score.'}
+        {profile.velocidrone_name && !vd && ` No time on the league's leaderboard tracks under the VelociDrone name "${profile.velocidrone_name}" yet.`}
       </p>
       <div className="cols" style={{ marginTop: 6 }}>
         <section>

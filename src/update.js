@@ -83,6 +83,11 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   const writes = {};
   const boards = [];
   const rowsByTrack = new Map();
+  // Every VelociDrone name on the league's tracks (registered or not), so admins and pilots
+  // can check a profile's VelociDrone name is spelled the way the leaderboard has it.
+  const vdNames = new Map();
+  const oldNames = (await store.get('vd-names')) || null;
+  const addName = (name, trackId) => { const k = String(name); if (!vdNames.has(k)) vdNames.set(k, new Set()); vdNames.get(k).add(Number(trackId)); };
   let failures = 0;
   let newEvents = 0;
 
@@ -102,12 +107,14 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
     let rows;
     try {
       const all = await source.getLeaderboard(track, config);
+      for (const r of all) if (r.pilot) addName(r.pilot, t.id);
       rows = rankRows(all.filter(keep));
       if (registry) log(`${track.name}: ${all.length} pilots on VelociDrone, ${rows.length} of them registered FRL pilots`);
     } catch (e) {
       failures++;
       log(`! ${track.name}: ${e.message}`);
       if (stored) boards.push({ track: stored.summary, rows: stored.rows });
+      for (const [name, ids] of oldNames?.names || []) if (ids.includes(Number(t.id))) addName(name, t.id);
       continue;
     }
     // A pilot who just registered shows up with an old time: that's not news.
@@ -138,6 +145,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   writes.history = history;
   writes['notify-queue'] = queue.slice(-500);
   writes.pilots = derivePilots(boards);
+  writes['vd-names'] = { updatedAt: now, names: [...vdNames].map(([name, ids]) => [name, [...ids]]).sort((x, y) => x[0].localeCompare(y[0])) };
   writes.meta = { registeredOnly: !!registry, source: source.name, updatedAt: now, raceModeLabel: config.raceModeLabel, simVersion: config.simVersion, tracks: boards.map((b) => b.track) };
   await store.setMany(writes);
 

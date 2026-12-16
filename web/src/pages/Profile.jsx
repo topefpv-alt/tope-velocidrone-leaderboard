@@ -7,6 +7,7 @@ import { Pending } from '../components/Gate.jsx';
 import { Navigate } from 'react-router-dom';
 import { useLeague } from '../league.js';
 import { PilotCard } from './Pilot.jsx';
+import { VdNameCheck } from '../components/VdNameCheck.jsx';
 import { RoleBadges, hasRole } from '../roles.jsx';
 
 export default function Profile() {
@@ -51,7 +52,7 @@ export default function Profile() {
       <form className="card" onSubmit={save}>
         <div className="form-grid">
           <label className="field">Display name<input value={form.display_name} maxLength={40} onChange={set('display_name')} /></label>
-          <label className="field">VelociDrone name<input value={form.velocidrone_name} maxLength={60} onChange={set('velocidrone_name')} /><span className="hint">As it appears on the leaderboards</span></label>
+          <label className="field">VelociDrone name<input value={form.velocidrone_name} maxLength={60} onChange={set('velocidrone_name')} /><span className="hint">Exactly as it appears on the VelociDrone leaderboards</span><VdNameCheck name={form.velocidrone_name} onPick={(v) => setForm((f) => ({ ...f, velocidrone_name: v }))} /></label>
           <label className="field">Country<input value={form.country} maxLength={2} placeholder="LV" onChange={set('country')} /><span className="hint">Two-letter code</span></label>
         </div>
         <ErrorBox error={error} />

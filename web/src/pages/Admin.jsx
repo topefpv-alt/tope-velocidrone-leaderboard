@@ -7,6 +7,8 @@ import { Avatar, ErrorBox, Loading, StatusBadge, TeamLogo } from '../components/
 import { FORMATS } from '../../../engine/index.js';
 import { ROLES, hasRole } from '../roles.jsx';
 import AdminTracks from './AdminTracks.jsx';
+import { VdNameCheck } from '../components/VdNameCheck.jsx';
+import { Fragment } from 'react';
 
 export default function Admin() {
   const auth = useAuth();
@@ -37,6 +39,7 @@ function Members() {
   const priv = useAsync(() => api.privateInfo(), []);
   const teams = useAsync(() => api.teams(), []);
   const [error, setError] = useState(null);
+  const [editing, setEditing] = useState(null);
   if (list.loading && !list.data) return <Loading />;
   const discord = new Map((priv.data || []).map((x) => [x.id, x.discord_name]));
   const act = (id, patch) => { setError(null); return api.updateProfile(id, patch).then(list.reload, setError); };
@@ -60,8 +63,13 @@ function Members() {
           <thead><tr><th>Member</th><th>Status</th><th>Roles</th><th>Team</th><th className="hide-sm">Joined</th><th /></tr></thead>
           <tbody>
             {people.map((p) => (
-              <tr key={p.id}>
-                <td><span className="pilot-cell"><Avatar profile={p} size={28} /><span><b>{p.display_name}</b>{discord.get(p.id) && <div className="dim small">@{discord.get(p.id)}</div>}</span></span></td>
+              <Fragment key={p.id}>
+              <tr>
+                <td><span className="pilot-cell"><Avatar profile={p} size={28} /><span>
+                  <Link to={`/pilot/${p.id}`} className="link" title="Open pilot card"><b>{p.display_name}</b></Link>
+                  {discord.get(p.id) && <div className="dim small">@{discord.get(p.id)}</div>}
+                  <div className="dim small">VelociDrone: {p.velocidrone_name || <i>not set</i>}</div>
+                </span></span></td>
                 <td><span className={`badge ${p.status}`}>{p.status}</span></td>
                 <td style={{ whiteSpace: 'normal', minWidth: 250 }}>
                   <div className="role-checks">
@@ -84,19 +92,54 @@ function Members() {
                 </td>
                 <td className="hide-sm dim">{relTime(p.created_at)}</td>
                 <td className="num">
-                  {p.id === auth.profile.id ? <span className="dim small">You</span> : (
-                    <span className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
-                      {p.status !== 'approved' && <button className="btn small" onClick={() => act(p.id, { status: 'approved' })}>Approve</button>}
-                      {p.status !== 'blocked' && <button className="btn small ghost" onClick={() => act(p.id, { status: 'blocked', roles: ['pilot'] })}>Block</button>}
-                    </span>
-                  )}
+                  <span className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                    <button className="btn small ghost" onClick={() => setEditing(editing === p.id ? null : p.id)}>{editing === p.id ? 'Close' : 'Edit'}</button>
+                    {p.id === auth.profile.id ? <span className="dim small">You</span> : (
+                      <>
+                        {p.status !== 'approved' && <button className="btn small" onClick={() => act(p.id, { status: 'approved' })}>Approve</button>}
+                        {p.status !== 'blocked' && <button className="btn small ghost" onClick={() => act(p.id, { status: 'blocked', roles: ['pilot'] })}>Block</button>}
+                      </>
+                    )}
+                  </span>
                 </td>
               </tr>
+              {editing === p.id && (
+                <tr className="member-edit"><td colSpan={6}>
+                  <MemberEdit p={p} onCancel={() => setEditing(null)} onSave={(patch) => api.updateProfile(p.id, patch).then(() => { setEditing(null); list.reload(); })} />
+                </td></tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>
       </div>
     </>
+  );
+}
+
+/** An admin fixes a member's names and country (the database lets only admins edit other members). */
+function MemberEdit({ p, onSave, onCancel }) {
+  const [f, setF] = useState({ display_name: p.display_name || '', velocidrone_name: p.velocidrone_name || '', country: p.country || '' });
+  const [err, setErr] = useState(null);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const save = (e) => {
+    e.preventDefault();
+    setErr(null);
+    const country = f.country.trim().toUpperCase();
+    if (country && !/^[A-Z]{2}$/.test(country)) return setErr('Country is a two-letter code, like LV.');
+    onSave({ display_name: f.display_name.trim() || 'Pilot', velocidrone_name: f.velocidrone_name.trim() || null, country: country || null })
+      .catch((x) => setErr(/velocidrone_name/.test(x?.message || '') ? 'Another member already uses that VelociDrone name.' : x));
+  };
+  return (
+    <form onSubmit={save}>
+      <div className="form-grid">
+        <label className="field">Display name<input value={f.display_name} maxLength={40} onChange={set('display_name')} /></label>
+        <label className="field">VelociDrone name<input value={f.velocidrone_name} maxLength={60} onChange={set('velocidrone_name')} /><span className="hint">Exactly as on the VelociDrone leaderboards (capitals don't matter)</span><VdNameCheck name={f.velocidrone_name} onPick={(v) => setF((x) => ({ ...x, velocidrone_name: v }))} /></label>
+        <label className="field">Country<input value={f.country} maxLength={2} placeholder="LV" onChange={set('country')} /><span className="hint">Two-letter code</span></label>
+      </div>
+      <ErrorBox error={err} />
+      <div className="row" style={{ marginTop: 12 }}><button className="btn small">Save</button><button type="button" className="btn small ghost" onClick={onCancel}>Cancel</button><span className="spacer" /><Link to={`/pilot/${p.id}`} className="link small">Open pilot card →</Link></div>
+    </form>
   );
 }
 

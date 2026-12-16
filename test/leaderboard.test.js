@@ -87,6 +87,8 @@ test('mock update and Discord notify run end to end', async () => {
   assert.ok(pilots.length > 10 && pilots[0].overallRank === 1 && pilots[0].slug);
   assert.equal((await store.get('meta')).tracks.length, 2);
   assert.ok((await store.get('track:1001')).rows.length > 0);
+  const names = await store.get('vd-names');
+  assert.ok(names.names.length >= pilots.length && names.names.every(([n, ids]) => n && ids.length));
 
   const posts = [];
   const fetchImpl = async (url, opts) => { posts.push(JSON.parse(opts.body)); return new Response('{}', { status: 200 }); };
