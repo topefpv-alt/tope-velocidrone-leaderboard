@@ -6,6 +6,7 @@ import { useAsync, formatTime, dateTime } from '../lib.js';
 import { buildEvent, FORMATS, settingsFor } from '../../../engine/index.js';
 import { ErrorBox, Loading, StatusBadge } from '../components/ui.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
+import { raceView } from '../league.js';
 
 import { toLeagueInput as toLocal, fromLeagueInput } from '../lib.js';
 import { TrackIdHelp } from '../components/TrackIdHelp.jsx';
@@ -13,7 +14,8 @@ const SETTING_FIELDS = {
   bump_up: [['bracketSize', 'Pilots per bracket', 2, 8], ['bumpCount', 'Bump up from each bracket', 1, 6], ['heatsPerBracket', 'Heats per bracket', 1, 6]],
   single_elim: [['heatSize', 'Pilots per heat', 2, 8], ['advanceCount', 'Advance from each heat', 1, 6]],
   points: [['heatSize', 'Pilots per heat', 2, 8], ['rounds', 'Rounds', 1, 12]],
-  team_relay: [['heatSize', 'Teams per heat', 2, 4], ['rounds', 'Rounds', 1, 12]],
+  round_robin: [['heatSize', 'Pilots per heat', 2, 8], ['rounds', 'Times through (everyone meets everyone each time)', 1, 6]],
+  double_elim: [['heatSize', 'Pilots per heat', 2, 8], ['advanceCount', 'Advance from each heat', 1, 4]],
   time_trial: [],
 };
 
@@ -39,8 +41,9 @@ export default function AdminEvent() {
     const listed = (id) => data.data.tracks.some((t) => String(t.id) === String(id));
     setForm(e ? {
       ...e, settings: settingsFor(e), startsLocal: toLocal(e.startsAt), q: qForm,
-      trackOther: !!e.trackId && !listed(e.trackId), trackCustom: e.settings?.trackOfficial === false,
+      trackOther: !!e.trackId && !listed(e.trackId), trackCustom: e.settings?.trackOfficial === false, relay: e.settings?.relay === true,
     } : {
+      relay: false,
       q: qForm, trackOther: false, trackCustom: true,
       name: '', description: '', format: 'bump_up', status: 'draft', teamEvent: false, trackId: data.data.tracks[0]?.id || '', trackName: data.data.tracks[0]?.name || '',
       settings: { ...FORMATS.bump_up.defaults }, startsLocal: toLocal(new Date(new Date(Date.now() + 3 * 864e5).setMinutes(0, 0, 0)).toISOString()),
@@ -55,7 +58,10 @@ export default function AdminEvent() {
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const setSetting = (k, v) => setForm((f) => ({ ...f, settings: { ...f.settings, [k]: v } }));
-  const changeFormat = (fmt) => setForm((f) => ({ ...f, format: fmt, settings: { ...FORMATS[fmt].defaults } }));
+  const changeFormat = (fmt) => setForm((f) => ({ ...f, format: fmt, relay: fmt !== 'time_trial' && f.relay, settings: { ...FORMATS[fmt].defaults, ...(f.settings.teamSize ? { teamSize: f.settings.teamSize } : {}) } }));
+  const relay = form.relay && form.format !== 'time_trial';
+  // In a team relay the racers are teams, so "pilots per heat" means teams per heat.
+  const fieldLabel = (label) => (relay ? label.replace(/^Pilots/, 'Teams').replace('everyone meets everyone', 'every team meets every team') : label);
 
   const save = async (e) => {
     e?.preventDefault(); setError(null);
@@ -63,9 +69,11 @@ export default function AdminEvent() {
     const s = form.settings;
     if (form.format === 'bump_up' && Number(s.bumpCount) >= Number(s.bracketSize)) return setError('Bump-up count must be smaller than the bracket size.');
     if (form.format === 'single_elim' && Number(s.advanceCount) >= Number(s.heatSize)) return setError('Advance count must be smaller than the heat size.');
+    if (form.format === 'double_elim' && Number(s.advanceCount) * 2 > Number(s.heatSize)) return setError('Double elimination: advance count can be at most half the heat size, so the grand final fits the top finishers of both brackets.');
     const track = form.trackOther ? null : tracks.find((t) => String(t.id) === String(form.trackId));
     if (form.trackOther && !/^[1-9][0-9]{0,8}$/.test(String(form.trackId || '').trim())) return setError('Enter the VelociDrone track id (a number).');
-    const numeric = Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'qualifying' && k !== 'trackOfficial').map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
+    const numeric = Object.fromEntries(Object.entries(s).filter(([k]) => !['qualifying', 'trackOfficial', 'relay', 'teamSize'].includes(k)).map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
+    if (relay) { numeric.relay = true; numeric.teamSize = Math.min(8, Math.max(1, Number(s.teamSize) || 3)); }
     // Custom tracks need VelociDrone's "user track" flag when the times are read.
     if (form.trackOther) numeric.trackOfficial = !form.trackCustom;
     let qualifyingStatus;
@@ -83,7 +91,7 @@ export default function AdminEvent() {
     } else if (event?.settings?.qualifying) {
       qualifyingStatus = null;
     }
-    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: fromLeagueInput(form.startsLocal) || new Date().toISOString(), trackId: form.trackId ? Number(String(form.trackId).trim()) : null, trackName: track?.name || (form.trackOther ? (form.trackName || '').trim().slice(0, 80) || null : null), teamEvent: form.format === 'team_relay' || (form.format !== 'time_trial' && form.teamEvent), settings: numeric, ...(qualifyingStatus !== undefined ? { qualifyingStatus } : {}) };
+    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: fromLeagueInput(form.startsLocal) || new Date().toISOString(), trackId: form.trackId ? Number(String(form.trackId).trim()) : null, trackName: track?.name || (form.trackOther ? (form.trackName || '').trim().slice(0, 80) || null : null), teamEvent: relay, settings: numeric, ...(qualifyingStatus !== undefined ? { qualifyingStatus } : {}) };
     try {
       if (!isNew && event.format !== form.format && Object.keys(event.results || {}).length && !confirm('Changing the format makes existing heat results meaningless. Continue?')) return;
       const savedEv = await api.saveEvent(payload);
@@ -99,6 +107,7 @@ export default function AdminEvent() {
 
   let built = null, buildError = null;
   if (event) { try { built = buildEvent(event); } catch (err) { buildError = err; } }
+  const view = event && built ? raceView(event, built, new Map((teams || []).map((t) => [t.id, t]))) : event;
 
   return (
     <>
@@ -136,16 +145,24 @@ export default function AdminEvent() {
             <label className="row" style={{ cursor: 'pointer', alignSelf: 'end', paddingBottom: 10 }}><input type="checkbox" checked={!!form.trackCustom} onChange={(e) => set('trackCustom', e.target.checked)} /> Custom (user-made) track</label>
           </>)}
           <div style={{ gridColumn: '1 / -1' }}><TrackIdHelp open={!!form.trackOther} /></div>
+          {form.format !== 'time_trial' && (
+            <label className="field">Who races
+              <select value={relay ? 'teams' : 'pilots'} onChange={(e) => set('relay', e.target.value === 'teams')}>
+                <option value="pilots">Pilots (individual race)</option>
+                <option value="teams">Teams (VelociDrone team relay)</option>
+              </select>
+            </label>
+          )}
+          {relay && <label className="field">Pilots per team<input type="number" min={1} max={8} value={form.settings.teamSize ?? 3} onChange={(e) => setSetting('teamSize', e.target.value)} /><span className="hint">Each pilot flies their laps in turn. A team races once this many of its pilots have signed up.</span></label>}
           {SETTING_FIELDS[form.format].map(([k, label, min, max]) => (
-            <label className="field" key={k}>{label}<input type="number" min={min} max={max} value={form.settings[k]} onChange={(e) => setSetting(k, e.target.value)} /></label>
+            <label className="field" key={k}>{fieldLabel(label)}<input type="number" min={min} max={max} value={form.settings[k]} onChange={(e) => setSetting(k, e.target.value)} /></label>
           ))}
           {form.format !== 'time_trial' && (
             <label className="field">Points per place<input value={(form.settings.pointsTable || []).join(', ')} onChange={(e) => setSetting('pointsTable', e.target.value.split(/[ ,]+/).filter(Boolean).map(Number).filter(Number.isFinite))} /><span className="hint">1st, 2nd, 3rd… e.g. 10, 7, 5, 3</span></label>
           )}
         </div>
         <label className="field" style={{ marginTop: 14 }}>Description<textarea rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder={FORMATS[form.format].blurb} /></label>
-        {form.format === 'team_relay' && <p className="dim small" style={{ marginTop: 14 }}>Pilots sign up as usual and race for the team on their profile. Each heat, enter the order the teams finished in and the team time. The result changes the team rating, and each team pilot's own rating a little.</p>}
-        {!['time_trial', 'team_relay'].includes(form.format) && <label className="row" style={{ marginTop: 14, cursor: 'pointer' }}><input type="checkbox" checked={form.teamEvent} onChange={(e) => set('teamEvent', e.target.checked)} /> Team race: every finish also scores for the pilot's team</label>}
+        {relay && <p className="dim small" style={{ marginTop: 14 }}>Team relay: pilots sign up (or their team manager signs them up) and race for the team on their profile. In VelociDrone one pilot per team flies at a time, then the next, until all have flown; the team time is the total. Teams are seeded by adding up their pilots' qualifying times. Each heat, enter the order the teams finished in and the team time. It changes the team rating, and each team pilot's own rating a little.</p>}
         <div className="qual-box">
           <label className="row" style={{ cursor: 'pointer' }}><input type="checkbox" checked={form.q.sync} onChange={(e) => set('q', { ...form.q, sync: e.target.checked })} /> {form.format === 'time_trial'
             ? <><b>Time trial window:</b> open and close at set times (hours, days or weeks); times come from the VelociDrone leaderboard of the race track</>
@@ -161,7 +178,7 @@ export default function AdminEvent() {
               )}
               <p className="dim small" style={{ marginTop: 10 }}>
                 {form.format === 'time_trial' && 'Fastest lap set inside the window wins. When it closes, the site reads the leaderboard one last time and the results are final: laps after the close never count. '}
-                While {form.format === 'time_trial' ? 'the window' : 'qualifying'} is open the site reads the track's leaderboard about every 10 minutes and uses each signed-up pilot's lap as their {form.format === 'time_trial' ? 'time' : 'seed time'}, matched by VelociDrone name. Only laps set inside the window count. After it closes the site reads once more, then stops.
+                While {form.format === 'time_trial' ? 'the window' : 'qualifying'} is open the site reads the track's leaderboard about every minute and uses each signed-up pilot's lap as their {form.format === 'time_trial' ? 'time' : 'seed time'}, matched by VelociDrone name. Only laps set inside the window count. After it closes the site reads once more, then stops.
                 VelociDrone keeps one best lap per pilot, so a lap only shows up if it beats that pilot's earlier best on this track. A pilot whose older best is faster gets "No lap in window", never the old time. A fresh track is fairest.
                 While the sync runs it owns this race's times: times typed by hand are replaced. After it finishes you can edit them freely.
               </p>
@@ -192,7 +209,7 @@ export default function AdminEvent() {
                     {built.heats.map((h) => (
                       <tr key={h.id} style={h.id === built.nextHeat?.id ? { background: 'rgba(255,46,136,.08)' } : undefined}>
                         <td><b>{h.name}</b></td>
-                        <td className="muted small" style={{ whiteSpace: 'normal' }}>{h.slots.map((s) => event.pilots.find((p) => p.id === s)?.name ?? 'TBD').join(' · ')}</td>
+                        <td className="muted small" style={{ whiteSpace: 'normal' }}>{h.slots.map((s) => view.pilots.find((p) => p.id === s)?.name ?? 'TBD').join(' · ')}</td>
                         <td>{h.status === 'done' ? <span className="badge finished">Done</span> : h.status === 'ready' ? <span className="badge live">Ready</span> : <span className="badge">Waiting</span>}</td>
                         <td className="num">{h.status !== 'waiting' && <button className="btn small ghost" onClick={() => setHeat(h)}>{h.status === 'done' ? 'Edit' : 'Enter result'}</button>}</td>
                       </tr>
@@ -206,7 +223,7 @@ export default function AdminEvent() {
           {buildError && <ErrorBox error={buildError} />}
         </>
       )}
-      {heat && <ResultModal event={event} heat={heat} onClose={() => setHeat(null)} onSaved={() => { setHeat(null); data.reload(); }} />}
+      {heat && <ResultModal event={view} relay={built?.unit === 'team'} heat={heat} onClose={() => setHeat(null)} onSaved={() => { setHeat(null); data.reload(); }} />}
     </>
   );
 }

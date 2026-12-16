@@ -128,6 +128,7 @@ function createSupabaseBackend(sb) {
     },
     async setTeamLogo(teamId, path) { must(await sb.rpc('set_team_logo', { team: teamId, path })); },
     async handOverManager(profileId) { must(await sb.rpc('hand_over_team_manager', { target: profileId })); },
+    async addTeamManager(profileId) { must(await sb.rpc('add_team_manager', { target: profileId })); },
     async teamRequests() { return must(await sb.from('team_requests').select('*').order('created_at', { ascending: false })); },
     async requestTeam(req) { return must(await sb.from('team_requests').insert(req).select().single()); },
     async reviewTeamRequest(id, approve) { return must(await sb.rpc('review_team_request', { request: id, approve })); },

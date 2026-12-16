@@ -171,18 +171,62 @@ test('a weighted heat (time trial) moves ratings only a little and adds no heats
   assert.equal(tt.heats, 0);
 });
 
-test('team relay: teams race in heats, standings and team points are per team', () => {
-  const ps = [['a', 'red'], ['b', 'red'], ['c', 'blue'], ['d', 'blue'], ['e', 'green'], ['f', null]].map(([id, team]) => ({ id, name: id, team }));
-  const ev = { id: 'tr', format: 'team_relay', teamEvent: true, status: 'live', settings: { heatSize: 4, rounds: 2 }, pilots: ps, results: {} };
+test('team relay: teams race once they have enough pilots, seeded by summed times', () => {
+  const ps = [['a', 'red', 60], ['b', 'red', 61], ['c', 'red', 70], ['d', 'blue', 59], ['e', 'blue', 59], ['f', 'green', 58], ['g', 'green'], ['h', null, 50]]
+    .map(([id, team, seedTime]) => ({ id, name: id, team, seedTime }));
+  const ev = { id: 'tr', format: 'points', teamEvent: true, status: 'live', settings: { relay: true, teamSize: 2, heatSize: 4, rounds: 1 }, pilots: ps, results: {} };
   let built = buildEvent(ev);
-  assert.equal(built.heats.length, 2);
-  assert.deepEqual([...built.heats[0].slots].sort(), ['blue', 'green', 'red']);
+  assert.equal(built.unit, 'team');
+  assert.deepEqual(built.racers.map((r) => [r.id, r.seedTime]), [['red', 121], ['blue', 118], ['green', undefined]]);
+  assert.deepEqual(built.waitingTeams, []);
+  assert.deepEqual(buildEvent({ ...ev, settings: { ...ev.settings, teamSize: 3 } }).waitingTeams.map((w) => [w.teamId, w.have]), [['blue', 2], ['green', 2]]);
   const h = built.heats[0];
-  ev.results[h.id] = { entries: [{ pilotId: 'blue', position: 1, time: 250.1 }, { pilotId: 'red', position: 2 }, { pilotId: 'green', position: 3 }] };
+  assert.deepEqual(h.slots, ['blue', 'red', 'green']);
+  ev.results[h.id] = { entries: [{ pilotId: 'red', position: 1, time: 250.1 }, { pilotId: 'blue', position: 2 }, { pilotId: 'green', position: 3 }] };
   assert.deepEqual(validateHeatResult(h, ev.results[h.id].entries), []);
   built = buildEvent(ev);
-  assert.deepEqual(built.standings.map((r) => [r.pilotId, r.points]), [['blue', 10], ['red', 7], ['green', 5]]);
-  assert.deepEqual(built.teams.map((t) => [t.teamId, t.points, t.pilots]), [['blue', 10, 2], ['red', 7, 2], ['green', 5, 1]]);
+  assert.deepEqual(built.teams.map((t) => [t.teamId, t.points, t.pilots]), [['red', 10, 3], ['blue', 7, 2], ['green', 5, 2]]);
+  // Any bracket works for teams, e.g. single elimination of 1v1 team heats.
+  const elim = buildEvent({ ...ev, format: 'single_elim', results: {}, settings: { ...ev.settings, heatSize: 2, advanceCount: 1 } });
+  assert.equal(elim.unit, 'team');
+  assert.ok(elim.heats.length >= 2);
+});
+
+test('round robin: every pair of racers meets at least once', () => {
+  for (const [n, size] of [[5, 4], [8, 4], [10, 4], [6, 2], [7, 3]]) {
+    const ev = { id: 'rr', format: 'round_robin', status: 'live', settings: { heatSize: size, rounds: 1 }, pilots: pilots(n), results: {} };
+    const b = buildEvent(ev);
+    const met = new Set();
+    for (const h of b.heats) {
+      assert.ok(h.slots.length <= size);
+      for (const x of h.slots) for (const y of h.slots) if (x < y) met.add(`${x}|${y}`);
+    }
+    assert.equal(met.size, (n * (n - 1)) / 2, `${n} racers, heats of ${size}`);
+    for (const r of b.rounds) { const ids = r.heats.flatMap((h) => h.slots); assert.equal(new Set(ids).size, ids.length, 'nobody races twice in a round'); }
+  }
+});
+
+test('double elimination runs winners and losers brackets into a grand final', () => {
+  for (const n of [5, 8, 12, 16, 24]) {
+    const ev = { id: 'de', format: 'double_elim', status: 'live', settings: { heatSize: 4, advanceCount: 2 }, pilots: pilots(n), results: {} };
+    let b = buildEvent(ev);
+    const losses = new Map();
+    for (let guard = 0; b.nextHeat && guard < 100; guard++) {
+      const h = b.nextHeat;
+      // Lowest seed numbers win.
+      const order = [...h.slots].sort((x, y) => Number(x.slice(1)) - Number(y.slice(1)));
+      ev.results[h.id] = { entries: order.map((pilotId, i) => ({ pilotId, position: i + 1 })) };
+      b = buildEvent(ev);
+    }
+    assert.ok(b.complete, `${n} pilots finish`);
+    assert.equal(b.standings.length, n);
+    assert.equal(new Set(b.standings.map((r) => r.pilotId)).size, n);
+    assert.deepEqual(b.standings.slice(0, 2).map((r) => r.pilotId), ['p1', 'p2']);
+    assert.ok(b.rounds.some((r) => r.bracket === 'L') || n <= 5);
+    // Nobody is in two heats of the same round.
+    for (const r of b.rounds) { const ids = r.heats.flatMap((h) => h.slots); assert.equal(new Set(ids).size, ids.length); }
+  }
+  assert.throws(() => buildEvent({ id: 'x', format: 'double_elim', settings: { heatSize: 4, advanceCount: 3 }, pilots: pilots(8), results: {} }), /at most half/);
 });
 
 test('teammates in a relay are not rated against each other', () => {

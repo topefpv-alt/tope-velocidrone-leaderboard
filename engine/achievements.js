@@ -1,3 +1,4 @@
+import { isRelay } from './formats.js';
 // Achievement badges for pilots and teams, worked out from race results,
 // ratings and the VelociDrone leaderboards. Nothing is stored: badges appear
 // (and could disappear, e.g. "Top team") as the data changes.
@@ -66,13 +67,13 @@ export function pilotStats({ events, built, identity, ratings }) {
         if (i === 0) get(k).raceWins++;
       });
     }
-    if (ev.format === 'team_relay') {
+    if (isRelay(ev)) {
       const raced = new Set(b.heats.flatMap((h) => (ev.results?.[h.id]?.entries || []).map((e) => e.pilotId)));
       for (const p of ev.pilots) if (p.team && raced.has(p.team)) get(idOf.get(p.id)).teamRaces++;
     } else if (ev.teamEvent) {
       for (const p of ev.pilots) if (p.team && b.heats.some((h) => ev.results?.[h.id]?.entries?.some((e) => e.pilotId === p.id))) get(idOf.get(p.id)).teamRaces++;
     }
-    if (ev.format === 'bump_up') {
+    if (ev.format === 'bump_up' && !isRelay(ev)) {
       // rounds run bottom bracket first; climb = brackets between first and last appearance
       const seen = new Map();
       b.rounds.forEach((r, i) => r.heats[0]?.slots.forEach((id) => { if (!id) return; const k = idOf.get(id); if (!seen.has(k)) seen.set(k, [i, i]); else seen.get(k)[1] = i; }));

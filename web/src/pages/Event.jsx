@@ -3,12 +3,12 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAsync, dateTime, formatTime, leagueTime, leagueClock } from '../lib.js';
-import { buildEvent, estimateSchedule, FORMATS, nextHeatFor, settingsFor } from '../../../engine/index.js';
+import { buildEvent, estimateSchedule, FORMATS, nextHeatFor, settingsFor, seedOrder as seedOrderOf } from '../../../engine/index.js';
 import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamLogo, TeamTag, Ticker, TimeGap } from '../components/ui.jsx';
 import { BracketView } from '../components/Bracket.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
 import { hasRole } from '../roles.jsx';
-import { withProfileTeams } from '../league.js';
+import { withProfileTeams, raceView } from '../league.js';
 
 export default function EventPage() {
   const { id } = useParams();
@@ -38,14 +38,9 @@ export default function EventPage() {
   if (!event) return <div className="notice">Race not found.</div>;
   let built;
   try { built = buildEvent(event); } catch (err) { return <ErrorBox error={err} />; }
-  // Team relay: heats and standings hold teams. "view" is the race as its racers see it,
-  // with teams standing in for pilots (a team's seed time is its pilots' times added up).
-  const relay = event.format === 'team_relay';
-  const view = relay ? { ...event, pilots: [...new Set(event.pilots.map((p) => p.team).filter(Boolean))].map((tid) => {
-    const crew = event.pilots.filter((p) => p.team === tid);
-    const times = crew.map((p) => p.seedTime);
-    return { id: tid, team: tid, name: teamById.get(tid)?.name || 'Team', seedTime: times.length && times.every(Number.isFinite) ? times.reduce((a, b) => a + b, 0) : undefined };
-  }) } : event;
+  // Team relay: heats and standings hold teams, which stand in for pilots ("view").
+  const relay = built.unit === 'team';
+  const view = raceView(event, built, teamById);
   const fmt = FORMATS[event.format];
   const s = settingsFor(event);
   const schedule = event.format !== 'time_trial' && ['open', 'live'].includes(event.status) ? estimateSchedule(view, built.heats, now) : [];
@@ -54,7 +49,7 @@ export default function EventPage() {
     event.format !== 'time_trial' && ['bracket', event.format === 'bump_up' ? 'Brackets' : 'Heats'],
     schedule.length > 0 && ['schedule', 'Schedule'],
     ['standings', 'Standings'],
-    event.teamEvent && !relay && event.format !== 'time_trial' && ['teams', 'Teams'],
+    (relay || (event.teamEvent && event.format !== 'time_trial')) && ['teams', relay ? `Teams (${built.racers.length + built.waitingTeams.length})` : 'Teams'],
     ['pilots', `Pilots (${event.pilots.length})`],
   ].filter(Boolean);
   const active = tab || tabs[0][0];
@@ -84,7 +79,9 @@ export default function EventPage() {
             {event.format === 'bump_up' && ` · brackets of ${s.bracketSize}, top ${s.bumpCount} bump up, ${s.heatsPerBracket} heats each`}
             {event.format === 'single_elim' && ` · heats of ${s.heatSize}, top ${s.advanceCount} advance`}
             {event.format === 'points' && ` · ${s.rounds} rounds, heats of ${s.heatSize}`}
-            {relay && ` · ${s.rounds} round${s.rounds === 1 ? '' : 's'}, up to ${s.heatSize} teams per heat`}
+            {event.format === 'round_robin' && ` · heats of ${s.heatSize}, everyone meets everyone${s.rounds > 1 ? ` ${s.rounds} times` : ''}`}
+            {event.format === 'double_elim' && ` · heats of ${s.heatSize}, top ${s.advanceCount} advance, losers bracket`}
+            {relay && ` · team relay, ${built.settings.teamSize ?? 3} pilots per team (heats and brackets count teams)`}
           </p>
           <QualifyingBanner event={event} />
         </div>
@@ -135,7 +132,7 @@ export default function EventPage() {
       )}
       {active === 'schedule' && <Schedule schedule={schedule} name={name} meId={meId} nextId={built.nextHeat?.id} live={event.status === 'live'} now={now} />}
       {active === 'standings' && <Standings event={view} built={built} name={name} country={country} teamById={teamById} meId={meId} relay={relay} />}
-      {active === 'teams' && <TeamTable event={event} built={built} teamById={teamById} />}
+      {active === 'teams' && (relay ? <RelayTeams event={event} built={built} view={view} teamById={teamById} myTeam={mine?.team} /> : <TeamTable event={event} built={built} teamById={teamById} />)}
       {active === 'pilots' && (
         <div className="table-wrap">
           <table>
@@ -175,7 +172,7 @@ function Standings({ event, built, name, country, teamById, meId, relay }) {
       {!built.complete && <p className="dim small">Provisional: the race isn't finished yet.</p>}
       <div className="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>{relay ? 'Team' : 'Pilot'}</th>{!relay && <th className="hide-sm">Team</th>}{event.format === 'bump_up' && <th>Bracket</th>}{event.format === 'single_elim' && <th>Out in</th>}<th className="num">{event.format === 'time_trial' ? 'Time' : 'Points'}</th></tr></thead>
+          <thead><tr><th>#</th><th>{relay ? 'Team' : 'Pilot'}</th>{!relay && <th className="hide-sm">Team</th>}{event.format === 'bump_up' && <th>Bracket</th>}{['single_elim', 'double_elim'].includes(event.format) && <th>Out in</th>}<th className="num">{event.format === 'time_trial' ? 'Time' : 'Points'}</th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.pilotId} className={`${i === 0 && built.complete ? 'podium-1' : ''} ${meId && r.pilotId === meId ? 'me-row' : ''}`}>
@@ -183,7 +180,7 @@ function Standings({ event, built, name, country, teamById, meId, relay }) {
                 <td><span className="pilot-cell">{relay ? <TeamLogo team={teamById.get(r.pilotId)} size={18} /> : <Flag code={country(r.pilotId)} />}{name(r.pilotId)}</span></td>
                 {!relay && <td className="hide-sm"><TeamTag team={teamOf(r.pilotId)} /></td>}
                 {event.format === 'bump_up' && <td className="mono">{r.bracket || '—'}</td>}
-                {event.format === 'single_elim' && <td className="muted">{r.round === 'Final' ? 'Final' : r.round}</td>}
+                {['single_elim', 'double_elim'].includes(event.format) && <td className="muted">{r.round === 'Final' ? 'Final' : r.round}</td>}
                 <td className="num mono">{event.format === 'time_trial' ? (r.time != null ? <TimeGap plain s={r.time} gap={r.time - rows[0].time} /> : <NoTime event={event} />) : r.points ?? '—'}</td>
               </tr>
             ))}
@@ -212,6 +209,36 @@ function TeamTable({ event, built, teamById }) {
         );
       })}
     </div>
+    </>
+  );
+}
+
+/** Team relay: every team's sign-ups, whether it has enough pilots to race, and its seed. */
+function RelayTeams({ event, built, view, teamById, myTeam }) {
+  const size = built.settings.teamSize ?? 3;
+  const ranked = new Map(seedOrderOf(view.pilots).map((id, i) => [id, i + 1]));
+  const cards = [
+    ...view.pilots.map((r) => ({ id: r.id, ready: true, seed: ranked.get(r.id), time: r.seedTime })),
+    ...built.waitingTeams.map((w) => ({ id: w.teamId, ready: false, need: w.need - w.have })),
+  ];
+  if (!cards.length) return <div className="notice">No teams yet. Pilots sign up and race for the team on their profile; team managers can sign their pilots up.</div>;
+  return (
+    <>
+      <p className="muted small">A team races once {size} of its pilots have signed up. Seeding adds up each team's best {size} qualifying times.</p>
+      <div className="grid wide">
+        {cards.map((c) => {
+          const team = teamById.get(c.id);
+          const crew = event.pilots.filter((p) => p.team === c.id);
+          return (
+            <div key={c.id} className={`card team-roster ${c.id === myTeam ? 'mine' : ''}`} style={{ borderColor: team?.color, '--team': team?.color }}>
+              <div className="row"><TeamLogo team={team} size={28} /><h3 style={{ color: team?.color }}>{team?.name || 'Team'}</h3><span className="spacer" />
+                {c.ready ? <span className="badge open">Seed {c.seed}</span> : <span className="badge pending">Needs {c.need} more</span>}</div>
+              <div className="dim small" style={{ margin: '6px 0 10px' }}>{crew.length} signed up{c.ready && crew.length > size ? `, ${size} fly each heat` : !c.ready ? ` of ${size}` : ""}{c.ready && c.time != null ? ` · seed time ${formatTime(c.time)}` : c.ready ? ' · no seed time yet' : ''}</div>
+              {crew.map((p) => <div key={p.id} className="row small" style={{ gap: 8 }}><span className="team-dot" style={{ background: team?.color }} />{p.name}<span className="spacer" /><span className="mono dim">{p.seedTime != null ? formatTime(p.seedTime) : '—'}</span></div>)}
+            </div>
+          );
+        })}
+      </div>
     </>
   );
 }

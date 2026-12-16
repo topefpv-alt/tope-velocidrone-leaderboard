@@ -99,7 +99,7 @@ function ManageInvites({ team, L, me }) {
   );
 }
 
-/** Logo upload (manager or admin) and handing the manager role to a teammate (the manager). */
+/** Logo upload (manager or admin), adding team managers, and handing the manager role over. */
 function ManageTeam({ team, members, isManager, auth, reload }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -111,6 +111,10 @@ function ManageTeam({ team, members, isManager, auth, reload }) {
     run(api.uploadLogo('teams', team.id, file).then((path) => api.setTeamLogo(team.id, path)));
   };
   const others = members.filter((p) => p.id !== auth.profile?.id && !hasRole(p, 'team_manager'));
+  const addManager = () => {
+    const p = others.find((x) => x.id === pick);
+    if (p && confirm(`Make ${p.display_name} a team manager of ${team.name} too? You stay a manager.`)) run(api.addTeamManager(p.id).then(() => setPick('')));
+  };
   const handOver = () => {
     const p = others.find((x) => x.id === pick);
     if (p && confirm(`Make ${p.display_name} the team manager of ${team.name}? You will stop being its manager.`)) run(api.handOverManager(p.id).then(() => auth.refresh()));
@@ -122,15 +126,17 @@ function ManageTeam({ team, members, isManager, auth, reload }) {
         {team.logo_path && <button className="btn small ghost" disabled={busy} onClick={() => run(api.setTeamLogo(team.id, null))}>Remove logo</button>}
         <span className="dim small">PNG, JPEG or WebP, up to 512 KB. Square works best.</span>
       </div>
-      {isManager && others.length > 0 && (
+      {(isManager || auth.admin) && others.length > 0 && (
         <div className="row">
           <select style={{ flex: 1, minWidth: 160 }} value={pick} onChange={(e) => setPick(e.target.value)}>
-            <option value="">Hand over team manager to…</option>
+            <option value="">Pick a teammate…</option>
             {others.map((p) => <option key={p.id} value={p.id}>{p.display_name}</option>)}
           </select>
-          <button className="btn small ghost" disabled={!pick || busy} onClick={handOver}>Hand over</button>
+          <button className="btn small" disabled={!pick || busy} onClick={addManager}>Add as manager</button>
+          {isManager && <button className="btn small ghost" disabled={!pick || busy} onClick={handOver}>Hand over</button>}
         </div>
       )}
+      {(isManager || auth.admin) && <p className="dim small" style={{ margin: 0 }}>A team can have several managers. "Hand over" makes them manager and you stop being one.</p>}
       <ErrorBox error={error} />
     </div>
   );

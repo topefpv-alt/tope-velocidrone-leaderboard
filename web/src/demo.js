@@ -3,7 +3,7 @@
 import { buildEvent } from '../../engine/index.js';
 import { checkLogo } from './logo.js';
 
-const KEY = 'vd-demo-db-v6';
+const KEY = 'vd-demo-db-v7';
 const SESSION = 'vd-demo-session';
 const uid = () => crypto.randomUUID();
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -58,8 +58,9 @@ function seed() {
     mkEvent({ name: 'Winter Bump-Up Cup', format: 'bump_up', status: 'finished', startsAt: new Date(now - 7 * day).toISOString(), settings: { bracketSize: 4, bumpCount: 2, heatsPerBracket: 3 }, description: 'Qualify, then fight your way up from the bottom bracket. Top 2 of every bracket bump up.' }, 16, { play: Infinity }),
     mkEvent({ name: 'Friday Night Elimination', format: 'single_elim', status: 'live', startsAt: new Date(now - 2 * 3600e3).toISOString(), settings: { heatSize: 4, advanceCount: 2 }, description: 'Heats of four, top two go through. Live now.' }, 16, { play: 5 }),
     mkEvent({ name: 'Team Clash #3', format: 'points', status: 'open', teamEvent: true, startsAt: new Date(now + 3 * day).toISOString(), settings: { heatSize: 4, rounds: 3 }, description: 'Four teams, three rounds. Every finish scores for your team.', trackId: 1387, trackName: 'Track 1387' }, 12, { seeded: false }),
-    mkEvent({ name: 'Team Relay Night #1', format: 'team_relay', status: 'finished', teamEvent: true, startsAt: new Date(now - 4 * day).toISOString(), settings: { heatSize: 4, rounds: 3 }, description: 'VelociDrone team relays: four teams per heat, three rounds.' }, 20, { play: Infinity }),
-    mkEvent({ name: 'Team Relay Night #2', format: 'team_relay', status: 'live', teamEvent: true, startsAt: new Date(now - 20 * 60e3).toISOString(), settings: { heatSize: 4, rounds: 3 }, description: 'Round 2 coming up.' }, 20, { play: 1 }),
+    mkEvent({ name: 'Team Relay Night #1', format: 'round_robin', status: 'finished', teamEvent: true, startsAt: new Date(now - 4 * day).toISOString(), settings: { relay: true, teamSize: 3, heatSize: 2, rounds: 1 }, description: 'VelociDrone team relays, three pilots a team: every team meets every team.' }, 20, { play: Infinity }),
+    mkEvent({ name: 'Team Relay Night #2', format: 'single_elim', status: 'live', teamEvent: true, startsAt: new Date(now - 20 * 60e3).toISOString(), settings: { relay: true, teamSize: 3, heatSize: 2, advanceCount: 1 }, description: 'Team relay knockout: two teams per heat, the winner goes through.' }, 20, { play: 1 }),
+    mkEvent({ name: 'Double Trouble Cup', format: 'double_elim', status: 'live', startsAt: new Date(now - 90 * 60e3).toISOString(), settings: { heatSize: 4, advanceCount: 2 }, description: 'Lose once and you drop to the losers bracket. Lose twice and you are out.' }, 16, { play: 8 }),
     mkEvent({ name: 'Bump-Up Open #2', format: 'bump_up', status: 'open', startsAt: new Date(now + 9 * day).toISOString(), settings: { bracketSize: 4, bumpCount: 2, heatsPerBracket: 3 }, description: 'Sign up now. Seeding from Track 2207 lap times.' }, 9, { seeded: false }),
     mkEvent({ name: 'Time Trial: Mock Track A', format: 'time_trial', status: 'live', startsAt: new Date(now - 1 * day).toISOString(), trackId: 1001, trackName: 'Mock Track A', description: 'Best lap by Sunday night wins.',
       settings: { qualifying: { sync: true, opensAt: new Date(now - 1 * day).toISOString(), closesAt: new Date(now + 2 * day).toISOString() } },
@@ -74,7 +75,7 @@ function play(ev, maxHeats, r) {
   const skill = new Map(ev.pilots.map((p) => [p.id, p.skill]));
   // Team relays race teams: a team is as good as its pilots on average.
   for (const p of ev.pilots) if (p.team && !skill.has(p.team)) { const crew = ev.pilots.filter((x) => x.team === p.team); skill.set(p.team, crew.reduce((n, x) => n + x.skill, 0) / crew.length); }
-  const relayLegs = (id) => (ev.format === 'team_relay' ? ev.pilots.filter((x) => x.team === id).length : 1);
+  const relayLegs = (id) => (ev.settings?.relay ? ev.pilots.filter((x) => x.team === id).length : 1);
   for (let n = 0; n < maxHeats; n++) {
     const built = buildEvent(ev);
     if (!built.nextHeat) break;
@@ -180,6 +181,12 @@ export function createDemoBackend() {
       if (!me.roles.includes('team_manager') || !me.team_id) throw new Error('Only a team manager can hand over the team');
       if (t.team_id !== me.team_id || t.id === me.id) throw new Error('The new manager has to be an approved pilot in your team');
       t.roles = [...new Set([...t.roles, 'team_manager'])]; me.roles = me.roles.filter((r) => r !== 'team_manager'); save(); notify();
+    },
+    async addTeamManager(profileId) {
+      const d = load(); const me = find(d.profiles, localStorage.getItem(SESSION)); const t = find(d.profiles, profileId);
+      const admin = me.roles.includes('admin');
+      if (!t.team_id || !(admin || (me.roles.includes('team_manager') && me.team_id === t.team_id))) throw new Error('Only a manager of this team can add managers');
+      t.roles = [...new Set([...t.roles, 'team_manager'])]; save(); notify();
     },
     async teamRequests() {
       const d = load(); const me = localStorage.getItem(SESSION); const admin = d.profiles.find((p) => p.id === me)?.roles?.includes('admin');

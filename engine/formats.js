@@ -16,8 +16,8 @@ export const FORMATS = {
     defaults: { bracketSize: 4, bumpCount: 2, heatsPerBracket: 3, pointsTable: [10, 7, 5, 3, 2, 1, 0, 0] },
   },
   single_elim: {
-    label: 'Elimination',
-    blurb: 'Heats of a few pilots; the top finishers advance each round until the final.',
+    label: 'Single elimination',
+    blurb: 'Seeded from qualifying. Heats of a few pilots; the top finishers advance each round until the final.',
     defaults: { heatSize: 4, advanceCount: 2, pointsTable: [10, 7, 5, 3, 2, 1, 0, 0] },
   },
   points: {
@@ -25,11 +25,15 @@ export const FORMATS = {
     blurb: 'Several rounds of heats with mixed line-ups. Points for every finish, most points wins.',
     defaults: { heatSize: 4, rounds: 4, pointsTable: [10, 7, 5, 3, 2, 1, 0, 0] },
   },
-  team_relay: {
-    label: 'Team relay',
-    blurb: 'VelociDrone team races: up to 4 teams per heat, each team flies as a relay. Enter the team finishing order and team time. Points per place, most points wins.',
+  round_robin: {
+    label: 'Round robin',
+    blurb: 'Everyone races everyone at least once, a few at a time. Points for every finish, most points wins.',
     defaults: { heatSize: 4, rounds: 1, pointsTable: [10, 7, 5, 3, 2, 1, 0, 0] },
-    teams: true,
+  },
+  double_elim: {
+    label: 'Double elimination',
+    blurb: 'Seeded from qualifying. Lose once and you drop to the losers bracket; lose there and you are out. The winners and losers brackets meet in the grand final.',
+    defaults: { heatSize: 4, advanceCount: 2, pointsTable: [10, 7, 5, 3, 2, 1, 0, 0] },
   },
   time_trial: {
     label: 'Time trial',
@@ -239,21 +243,179 @@ function buildPoints(event, s, results) {
   return { rounds, standings, complete: allHeats.every((h) => h.status === 'done') };
 }
 
-// ---------------------------------------------------------------- team relay
-
-/** The teams in a relay: every team that has an entered pilot, in sign-up order. */
-export function relayTeams(event) {
-  return [...new Set(event.pilots.map((p) => p.team).filter(Boolean))];
-}
+// ---------------------------------------------------------------- round robin
 
 /**
- * Team relay: the racers are teams, not pilots. Heats, results and standings use team
- * ids where other formats use pilot ids (a result entry's pilotId is the team id).
+ * Heats where every pair of racers meets at least once (heats of up to `size`).
+ * Greedy: start each heat from the least-raced racer with an unmet opponent, then add
+ * whoever meets the most new opponents. Deterministic for the same racer order.
  */
-function buildTeamRelay(event, s, results) {
-  const teams = relayTeams(event).map((id) => ({ id }));
-  const built = buildPoints({ ...event, pilots: teams }, s, results);
-  return { ...built, unit: 'team' };
+export function roundRobinHeats(ids, size) {
+  const n = ids.length;
+  if (n <= size) return n ? [[...ids]] : [];
+  const key = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const unmet = new Set();
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) unmet.add(key(a, b));
+  const raced = Array(n).fill(0);
+  const open = (a) => { let c = 0; for (let b = 0; b < n; b++) if (b !== a && unmet.has(key(a, b))) c++; return c; };
+  const heats = [];
+  while (unmet.size) {
+    let a = -1;
+    for (let i = 0; i < n; i++) if (open(i) && (a < 0 || raced[i] < raced[a] || (raced[i] === raced[a] && open(i) > open(a)))) a = i;
+    const heat = [a];
+    while (heat.length < size) {
+      let best = -1, bestNew = 0;
+      for (let c = 0; c < n; c++) {
+        if (heat.includes(c)) continue;
+        const fresh = heat.filter((h) => unmet.has(key(h, c))).length;
+        if (fresh > bestNew || (fresh === bestNew && fresh > 0 && raced[c] < raced[best])) { best = c; bestNew = fresh; }
+      }
+      if (best < 0) break;
+      heat.push(best);
+    }
+    for (let x = 0; x < heat.length; x++) for (let y = x + 1; y < heat.length; y++) unmet.delete(key(heat[x], heat[y]));
+    heat.forEach((h) => raced[h]++);
+    heats.push(heat.map((h) => ids[h]));
+  }
+  return heats;
+}
+
+/** Pack heats into rounds where nobody races twice in the same round. */
+function packRounds(heats) {
+  const rounds = [];
+  for (const h of heats) {
+    let r = rounds.find((x) => !x.some((g) => g.some((id) => h.includes(id))));
+    if (!r) { r = []; rounds.push(r); }
+    r.push(h);
+  }
+  return rounds;
+}
+
+function buildRoundRobin(event, s, results) {
+  const order = seedOrder(event.pilots);
+  const seedIndex = new Map(order.map((id, i) => [id, i]));
+  const plan = packRounds(roundRobinHeats(order, Math.max(2, s.heatSize)));
+  const cycles = Math.max(1, Number(s.rounds) || 1);
+  const rounds = [];
+  const allHeats = [];
+  for (let c = 0; c < cycles; c++) {
+    plan.forEach((groups, r) => {
+      const no = c * plan.length + r + 1;
+      const heats = groups.map((g, i) => {
+        const heat = { id: `RR${c + 1}-${r + 1}-H${i + 1}`, name: `Round ${no} · Heat ${i + 1}`, slots: g };
+        heat.status = heatStatus(heat, results);
+        return heat;
+      });
+      allHeats.push(...heats);
+      rounds.push({ id: `RR${c + 1}-${r + 1}`, name: `Round ${no}`, heats });
+    });
+  }
+  const standings = rankByHeats(order, allHeats, results, s.pointsTable, seedIndex);
+  return { rounds, standings, complete: allHeats.length > 0 && allHeats.every((h) => h.status === 'done') };
+}
+
+// ---------------------------------------------------------------- double elimination
+
+/**
+ * Winners bracket like single elimination. Everyone knocked out of a winners heat drops
+ * into the losers bracket; losing a losers heat ends your race. The top `advanceCount`
+ * of the winners final and of the losers final meet in the grand final.
+ * Rounds come back in run order (winners round, then the losers round it feeds).
+ */
+function buildDoubleElim(event, s, results) {
+  const H = Math.max(2, Number(s.heatSize)), A = Math.max(1, Number(s.advanceCount));
+  if (A * 2 > H) throw new Error('Double elimination: advance count can be at most half the heat size (the grand final holds the top finishers of both brackets).');
+  const order = seedOrder(event.pilots);
+  const seedIndex = new Map(order.map((id, i) => [id, i]));
+  const bySeed = (list) => (list.every((x) => x != null) ? [...list].sort((a, b) => seedIndex.get(a) - seedIndex.get(b)) : list);
+  const rounds = [];
+  const out = []; // knocked out: { pilotId, stage, rankInHeat, points }
+  let stage = 0;
+
+  // One round of heats from a field (ids or nulls). Returns [advancers, dropped].
+  const runRound = (field, id, name, bracket, heatName) => {
+    const heatCount = Math.ceil(field.length / H);
+    const known = field.every((x) => x != null);
+    const groups = known ? snake(field, heatCount) : snake(field.map((_, i) => i), heatCount).map((g) => g.map((i) => field[i] ?? null));
+    const heats = groups.map((g, i) => {
+      const heat = { id: `${id}-H${i + 1}`, name: heatName(i, groups.length), slots: g };
+      heat.status = heatStatus(heat, results);
+      heat.ranking = heat.status === 'done' ? rankByHeats(g, [heat], results, s.pointsTable, seedIndex) : [];
+      return heat;
+    });
+    rounds.push({ id, name, bracket, heats, advancing: A });
+    const adv = [], dropped = [];
+    for (const h of heats) {
+      const n = Math.min(A, h.slots.length);
+      if (h.status === 'done') h.ranking.forEach((r, idx) => (idx < n ? adv : dropped).push(idx < n ? r.pilotId : { pilotId: r.pilotId, rankInHeat: idx, points: r.points }));
+      else { for (let k = 0; k < n; k++) adv.push(null); for (let k = n; k < h.slots.length; k++) dropped.push(null); }
+    }
+    return [adv, dropped];
+  };
+  const finalRound = (field) => {
+    const heat = { id: 'GF', name: 'Grand final', slots: field };
+    heat.status = heatStatus(heat, results);
+    heat.ranking = heat.status === 'done' ? rankByHeats(field, [heat], results, s.pointsTable, seedIndex) : [];
+    rounds.push({ id: 'GF', name: 'Grand final', bracket: 'F', heats: [heat], advancing: 0 });
+    return heat;
+  };
+
+  if (order.length <= H) {
+    const gf = finalRound(order);
+    return { rounds, standings: gf.ranking, complete: gf.status === 'done' };
+  }
+
+  let wField = order, lPool = [], w = 1, l = 1;
+  const loserIds = (dropped) => dropped.map((d) => (d == null ? null : d.pilotId));
+  const lbRound = (isFinal) => {
+    const [adv, dropped] = runRound(bySeed(lPool), isFinal ? 'LF' : `L${l}`, isFinal ? 'Losers final' : `Losers round ${l}`, 'L', (i, n) => (isFinal ? 'Losers final' : `Losers ${l} · Heat ${i + 1}`));
+    stage++;
+    for (const d of dropped) if (d) out.push({ ...d, stage });
+    if (!isFinal) l++;
+    lPool = adv;
+  };
+  for (;;) {
+    const isFinal = wField.length <= H;
+    const [adv, dropped] = runRound(bySeed(wField), isFinal ? 'WF' : `W${w}`, isFinal ? 'Winners final' : `Winners round ${w}`, 'W', (i) => (isFinal ? 'Winners final' : `Winners ${w} · Heat ${i + 1}`));
+    lPool = [...lPool, ...loserIds(dropped)];
+    if (!isFinal) {
+      if (lPool.length > A) lbRound(false);
+      wField = adv;
+      w++;
+      if (w > 20) throw new Error('Double elimination settings never reach a final.');
+      continue;
+    }
+    while (lPool.length > H) lbRound(false);
+    if (lPool.length > A) lbRound(true);
+    const gf = finalRound([...adv, ...lPool]);
+    const rest = out.sort((a, b) => b.stage - a.stage || a.rankInHeat - b.rankInHeat || (seedIndex.get(a.pilotId) ?? 0) - (seedIndex.get(b.pilotId) ?? 0));
+    const knockedOut = rest.map((e) => ({ pilotId: e.pilotId, points: e.points, round: 'Losers bracket' }));
+    const standings = gf.status === 'done' ? [...gf.ranking.map((r) => ({ ...r, round: 'Grand final' })), ...knockedOut] : [];
+    return { rounds, standings, complete: gf.status === 'done' };
+  }
+}
+
+// ---------------------------------------------------------------- team relay
+
+/** A race where teams race VelociDrone team relays instead of pilots racing each other. */
+export const isRelay = (event) => event.format !== 'time_trial' && event.settings?.relay === true;
+
+/**
+ * The teams in a relay race. A team races once `teamSize` of its pilots have signed up.
+ * Its seed time is the sum of its best `teamSize` qualifying times (the relay: each
+ * pilot flies their laps in turn), or none until that many pilots have one.
+ */
+export function relayRacers(event, s = settingsFor(event)) {
+  const size = Math.max(1, Number(s.teamSize) || 3);
+  const ids = [...new Set(event.pilots.map((p) => p.team).filter(Boolean))];
+  const racers = [], waiting = [];
+  for (const id of ids) {
+    const crew = event.pilots.filter((p) => p.team === id);
+    if (crew.length < size) { waiting.push({ teamId: id, have: crew.length, need: size }); continue; }
+    const times = crew.map((p) => p.seedTime).filter((t) => Number.isFinite(t)).sort((a, b) => a - b);
+    racers.push({ id, team: id, crew: crew.map((p) => p.id), seedTime: times.length >= size ? +times.slice(0, size).reduce((a, b) => a + b, 0).toFixed(3) : undefined });
+  }
+  return { racers, waiting, size };
 }
 
 // ---------------------------------------------------------------- time trial
@@ -273,9 +435,9 @@ function buildTimeTrial(event) {
 /** Team standings: every member's heat points count for the team. Time trials are individual only. */
 export function teamStandings(event, built) {
   if (event.format === 'time_trial') return [];
-  if (event.format === 'team_relay') {
+  if (isRelay(event)) {
     const count = (id) => event.pilots.filter((p) => p.team === id).length;
-    return built.standings.map((r) => ({ teamId: r.pilotId, points: r.points, pilots: count(r.pilotId), wins: r.wins, bestTime: Number.isFinite(r.bestTime) ? r.bestTime : null }));
+    return built.standings.map((r) => ({ teamId: r.pilotId, points: r.points ?? 0, pilots: count(r.pilotId), wins: r.wins ?? 0, bestTime: Number.isFinite(r.bestTime) ? r.bestTime : null }));
   }
   // Teams come from the event's list when it has one, otherwise from the teams its pilots ride for.
   const teamIds = event.teams?.length ? event.teams.map((t) => t.id) : event.teamEvent ? [...new Set(event.pilots.map((p) => p.team).filter(Boolean))] : [];
@@ -298,18 +460,25 @@ export function teamStandings(event, built) {
 export function buildEvent(event) {
   const s = settingsFor(event);
   const results = event.results || {};
+  // In a relay the racers are teams: the formats run on them as if they were pilots.
+  const relay = isRelay(event) ? relayRacers(event, s) : null;
+  const ev = relay ? { ...event, pilots: relay.racers } : event;
   let built;
   switch (event.format) {
-    case 'bump_up': built = buildBumpUp(event, s, results); break;
-    case 'single_elim': built = buildElimination(event, s, results); break;
-    case 'points': built = buildPoints(event, s, results); break;
-    case 'team_relay': built = buildTeamRelay(event, s, results); break;
+    case 'bump_up': built = buildBumpUp(ev, s, results); break;
+    case 'single_elim': built = buildElimination(ev, s, results); break;
+    case 'double_elim': built = buildDoubleElim(ev, s, results); break;
+    case 'points': built = buildPoints(ev, s, results); break;
+    case 'round_robin': built = buildRoundRobin(ev, s, results); break;
     case 'time_trial': built = buildTimeTrial(event); break;
     default: throw new Error(`Unknown race format "${event.format}"`);
   }
   const heats = built.rounds.flatMap((r) => r.heats);
   const next = heats.find((h) => h.status === 'ready') || null;
-  return { ...built, settings: s, heats, nextHeat: next, teams: teamStandings(event, built) };
+  return {
+    ...built, settings: s, heats, nextHeat: next, teams: teamStandings(event, built),
+    unit: relay ? 'team' : 'pilot', racers: relay ? relay.racers : null, waitingTeams: relay ? relay.waiting : [],
+  };
 }
 
 /** Check a heat result before saving it. Returns a list of problems (empty when fine). */

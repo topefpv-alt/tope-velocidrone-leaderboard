@@ -65,7 +65,7 @@ create table if not exists public.events (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(name) between 1 and 80),
   description text not null default '' check (char_length(description) <= 2000),
-  format text not null check (format in ('bump_up', 'single_elim', 'points', 'time_trial', 'team_relay')),
+  format text not null check (format in ('bump_up', 'single_elim', 'double_elim', 'points', 'round_robin', 'time_trial')),
   status text not null default 'draft' check (status in ('draft', 'open', 'live', 'finished')),
   starts_at timestamptz not null,
   track_id integer,
@@ -77,9 +77,10 @@ create table if not exists public.events (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
--- Upgrade: race formats added later (team_relay).
+-- Upgrade: race formats added later (double_elim, round_robin). Team relays are any format with settings.relay.
 alter table public.events drop constraint if exists events_format_check;
-alter table public.events add constraint events_format_check check (format in ('bump_up', 'single_elim', 'points', 'time_trial', 'team_relay'));
+update public.events set format = 'points', settings = settings || '{"relay": true, "teamSize": 3}'::jsonb where format = 'team_relay';
+alter table public.events add constraint events_format_check check (format in ('bump_up', 'single_elim', 'double_elim', 'points', 'round_robin', 'time_trial'));
 -- Automatic qualifying: progress written by the update job (service key); a race manager clears it to reopen.
 alter table public.events add column if not exists qualifying_status jsonb;
 
@@ -302,6 +303,22 @@ begin
   perform set_config('app.role_change', 'on', true);
   update public.profiles set roles = array(select distinct unnest(roles || array['team_manager'])) where id = t.id;
   update public.profiles set roles = array_remove(roles, 'team_manager') where id = me.id;
+  perform set_config('app.role_change', 'off', true);
+end;
+$$;
+
+-- A team manager (or an admin) makes another approved pilot of the same team a team
+-- manager too. A team can have as many managers as it likes.
+create or replace function public.add_team_manager(target uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare t public.profiles;
+begin
+  select * into t from public.profiles where id = target;
+  if t.id is null or t.team_id is null then raise exception 'Pick a pilot in your team'; end if;
+  if not (public.is_admin() or public.is_manager_of(t.team_id)) then raise exception 'Only a manager of this team can add managers'; end if;
+  if t.status <> 'approved' then raise exception 'The new manager has to be an approved pilot'; end if;
+  perform set_config('app.role_change', 'on', true);
+  update public.profiles set roles = array(select distinct unnest(roles || array['team_manager'])) where id = t.id;
   perform set_config('app.role_change', 'off', true);
 end;
 $$;
@@ -580,8 +597,8 @@ create policy "race managers edit leaderboard tracks" on public.leaderboard_trac
 revoke execute on function public.handle_new_user(), public.guard_profile(), public.guard_entry(), public.touch_updated_at(), public.guard_leaderboard_track() from public, anon, authenticated;
 revoke execute on function public.respond_team_invite(uuid, boolean), public.cancel_team_invite(uuid), public.remove_from_team(uuid) from public, anon;
 grant execute on function public.respond_team_invite(uuid, boolean), public.cancel_team_invite(uuid), public.remove_from_team(uuid) to authenticated;
-revoke execute on function public.hand_over_team_manager(uuid), public.review_team_request(uuid, boolean), public.cancel_team_request(uuid), public.set_team_logo(uuid, text), public.can_upload_logo(text) from public, anon;
-grant execute on function public.hand_over_team_manager(uuid), public.review_team_request(uuid, boolean), public.cancel_team_request(uuid), public.set_team_logo(uuid, text), public.can_upload_logo(text) to authenticated;
+revoke execute on function public.hand_over_team_manager(uuid), public.add_team_manager(uuid), public.review_team_request(uuid, boolean), public.cancel_team_request(uuid), public.set_team_logo(uuid, text), public.can_upload_logo(text) from public, anon;
+grant execute on function public.hand_over_team_manager(uuid), public.add_team_manager(uuid), public.review_team_request(uuid, boolean), public.cancel_team_request(uuid), public.set_team_logo(uuid, text), public.can_upload_logo(text) to authenticated;
 
 -- ---------------------------------------------------------------- table access
 -- Newer Supabase projects don't grant table access to the API roles automatically.

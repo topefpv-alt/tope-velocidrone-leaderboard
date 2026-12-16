@@ -243,6 +243,12 @@ tr.podium-1 { background: linear-gradient(90deg, rgba(255, 197, 61, .10), transp
 .heat-line { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; padding: 7px 12px; font-size: 13.5px; align-items: center; }
 .heat-line.adv { background: linear-gradient(90deg, rgba(182, 255, 59, .10), transparent); }
 .heat-line .p { font: 700 12px var(--display); color: var(--muted); }
+.heat-line .crew { display: block; font-size: 11px; color: var(--dim); margin-top: 1px; }
+.de-label { font: 700 12px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+.de-brackets .bracket { margin-bottom: 8px; }
+.team-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.team-roster { border-width: 1px; border-top-width: 3px; }
+.team-roster.mine { box-shadow: 0 0 0 1px var(--team, var(--pink)); }
 
 /* ---------- podium ---------- */
 .podium { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 12px; align-items: end; max-width: 640px; }

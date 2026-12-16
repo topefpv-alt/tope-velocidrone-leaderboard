@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { useAsync } from './lib.js';
-import { buildEvent, computeRatings, teamRatings, pilotStats, addLeaderboardStats, badgesFor, PILOT_BADGES, TEAM_BADGES, START_RATING, TIME_TRIAL_WEIGHT, RELAY_PILOT_WEIGHT } from '../../engine/index.js';
+import { buildEvent, isRelay, computeRatings, teamRatings, pilotStats, addLeaderboardStats, badgesFor, PILOT_BADGES, TEAM_BADGES, START_RATING, TIME_TRIAL_WEIGHT, RELAY_PILOT_WEIGHT } from '../../engine/index.js';
 
 /** Who an event entry is across events: their profile, or a guest by name. */
 export const identity = (entry) => (entry.profileId ? `p:${entry.profileId}` : `g:${String(entry.name).toLowerCase()}`);
@@ -17,6 +17,21 @@ export function useLeague() {
 export function withProfileTeams(event, profileById) {
   if (!event.teamEvent) return event;
   return { ...event, pilots: event.pilots.map((p) => (p.team || !p.profileId ? p : { ...p, team: profileById.get(p.profileId)?.team_id || null })) };
+}
+
+/**
+ * The race as its racers see it. In a team relay the racers are teams: they stand in
+ * for pilots (name, colour, logo, the pilots who signed up for them, summed seed time).
+ */
+export function raceView(event, built, teamById) {
+  if (built?.unit !== 'team') return event;
+  return {
+    ...event,
+    pilots: built.racers.map((r) => {
+      const t = teamById.get(r.id);
+      return { ...r, name: t?.name || 'Team', color: t?.color || null, teamObj: t || null, crewNames: event.pilots.filter((p) => r.crew.includes(p.id)).map((p) => p.name) };
+    }),
+  };
 }
 
 export function makeLeague(rawEvents, profiles, teams, vdPilots = []) {
@@ -43,7 +58,7 @@ export function makeLeague(rawEvents, profiles, teams, vdPilots = []) {
     }
     // Team relay: teams race each other (team rating); every pilot of a team gets a small
     // share (RELAY_PILOT_WEIGHT) of a head-to-head result against the other teams' pilots.
-    if (ev.format === 'team_relay') {
+    if (isRelay(ev)) {
       for (const h of b.heats || []) {
         const res = ev.results?.[h.id];
         if (!res?.entries?.length) continue;
