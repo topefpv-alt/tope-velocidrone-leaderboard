@@ -1,4 +1,5 @@
 name: Update leaderboards
+run-name: ${{ inputs.mode == 'qualifying' && 'Qualifying sync' || 'Update leaderboards' }}
 
 # Every 10 minutes: pull VelociDrone leaderboards into Supabase and post new
 # results to Discord. Needs the SUPABASE_URL variable and SUPABASE_SERVICE_KEY secret.
@@ -6,18 +7,27 @@ on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "full = all leaderboards; qualifying = only open qualifying/time trial windows (the Supabase timer runs this every minute while one is open)"
+        type: choice
+        options: [full, qualifying]
+        default: full
 
 permissions:
   contents: read
 
+# Full updates and fast qualifying syncs queue separately, so a burst of fast runs
+# never pushes a full update out of the queue.
 concurrency:
-  group: leaderboard-update
+  group: leaderboard-update-${{ inputs.mode || 'full' }}
   cancel-in-progress: false
 
 jobs:
   update:
     runs-on: ubuntu-latest
     env:
+      UPDATE_MODE: ${{ inputs.mode || 'full' }}
       VD_SOURCE: ${{ vars.VD_SOURCE || 'mock' }}
       VELOCIDRONE_TOKEN: ${{ secrets.VELOCIDRONE_TOKEN }}
       SUPABASE_URL: ${{ vars.SUPABASE_URL }}
@@ -42,5 +52,5 @@ jobs:
         if: steps.check.outputs.skip != 'true'
         run: node src/update.js
       - name: Post new results to Discord
-        if: steps.check.outputs.skip != 'true'
+        if: steps.check.outputs.skip != 'true' && env.UPDATE_MODE != 'qualifying'
         run: node src/notify.js

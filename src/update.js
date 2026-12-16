@@ -63,6 +63,15 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
     } catch (e) { log(`! Couldn't copy the tracks to the site: ${e.message}`); }
   }
 
+  // Fast mode (every minute while a qualifying or time trial window is open): only the
+  // race tracks, only times set since the window opened. The full update still runs every 10 minutes.
+  if (env.UPDATE_MODE === 'qualifying') {
+    if (!raceDb) { log('Fast qualifying sync needs Supabase. Nothing to do.'); return { newEvents: 0, failures: 0, qualifying: null }; }
+    const qualifying = await runQualifying({ db: raceDb, source, config, now, rowsByTrack: new Map(), knownTracks: tracks, log });
+    log(`Fast qualifying sync: ${qualifying.updated} times changed.`);
+    return { newEvents: 0, failures: 0, qualifying };
+  }
+
   // Only registered league pilots (approved members, by VelociDrone name) are kept.
   if (registry === undefined) registry = raceDb ? await raceDb.registeredNames() : null;
   const keep = registry ? (r) => registry.has(normName(r.pilot)) : () => true;

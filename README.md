@@ -114,7 +114,7 @@ Switching source starts the history fresh. Nothing scrapes velocidrone.com; its 
 
 ## Dependable updates
 
-GitHub's own 10-minute schedule often skips runs (sometimes for hours). A timer in Supabase asks GitHub to run **Update leaderboards** every 10 minutes instead; GitHub's schedule stays on as a backup, and runs never overlap.
+GitHub's own 10-minute schedule often skips runs (sometimes for hours). A timer in Supabase asks GitHub to run **Update leaderboards** every 10 minutes instead, plus a fast "Qualifying sync" every minute while a qualifying or time trial window is open (only those race tracks, so it stays inside VelociDrone's 6 calls a minute); GitHub's schedule stays on as a backup, and runs never overlap.
 
 1. GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. Name it "FRL timer", expiry 1 year, **Only select repositories** → this repo, and under **Repository permissions** set **Actions** to **Read and write**. Nothing else. Copy the token.
 2. Supabase → **Integrations → Vault → Add new secret**: name `github_dispatch_token`, value = the token.

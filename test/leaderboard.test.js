@@ -194,3 +194,19 @@ test('leaderboard tracks come from the site once it has some, with their own opt
   await runUpdate({ env: env('2026-12-10T00:20:00Z'), config, store, raceDb, registry: null, log: (m) => log2.push(m) });
   assert.ok(log2.some((m) => /options changed/.test(m)), 'changing laps starts the board fresh');
 });
+
+test('fast qualifying mode only syncs open windows and leaves the leaderboards alone', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vdlb-fast-'));
+  const store = fileStore(dir);
+  const config = { simVersion: '1.16', raceMode: 6, tracks: [{ id: 1001, name: 'A' }] };
+  let synced = 0;
+  const raceDb = {
+    leaderboardTracks: async () => null,
+    registeredNames: async () => { throw new Error('not needed in fast mode'); },
+    qualifyingEvents: async () => { synced++; return []; },
+  };
+  const r = await runUpdate({ env: { VD_SOURCE: 'mock', MOCK_NOW: '2026-12-10T00:00:00Z', UPDATE_MODE: 'qualifying' }, config, store, raceDb, log: () => {} });
+  assert.equal(synced, 1);
+  assert.equal(r.newEvents, 0);
+  assert.equal(await store.get('meta'), null, 'no leaderboard writes');
+});
