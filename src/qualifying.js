@@ -152,7 +152,9 @@ export function supabaseRaceDb(url, key, fetchImpl = fetch) {
   async function call(path, init = {}, what = path) {
     const res = await fetchImpl(`${base}/${path}`, { ...init, headers: { ...headers, ...(init.headers || {}) } });
     if (!res.ok) throw new Error(`Supabase ${what}: HTTP ${res.status} ${await res.text().catch(() => '')}`);
-    return res.status === 204 ? null : res.json();
+    // "return=minimal" answers 201 with an empty body.
+    const text = res.status === 204 ? '' : await res.text();
+    return text ? JSON.parse(text) : null;
   }
   return {
     /** Leaderboard tracks managed on the site; null when the table doesn't exist yet. */
