@@ -61,6 +61,9 @@ export function makeLeague(events, profiles, teams, vdPilots = []) {
 
   return {
     events, profiles, teams, profileById, teamById, built, ratings, ratingByKey, members, teamTable, teamStats,
-    stats, pilotBadges, teamBadges, startRating: START_RATING,
+    stats, pilotBadges, teamBadges, startRating: START_RATING, vdPilots,
+    // A member's VelociDrone leaderboard entry, and the member behind a VelociDrone name.
+    vdFor: (profile) => (profile?.velocidrone_name ? vdPilots.find((v) => v.name.trim().toLowerCase() === profile.velocidrone_name.trim().toLowerCase()) || null : null),
+    memberForVd: (name) => profiles.find((p) => p.status === 'approved' && p.velocidrone_name && p.velocidrone_name.trim().toLowerCase() === String(name).trim().toLowerCase()) || null,
   };
 }
