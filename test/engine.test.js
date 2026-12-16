@@ -242,3 +242,37 @@ test('teammates in a relay are not rated against each other', () => {
   assert.ok(t.get('a').rating > 1500 && t.get('a').rating < 1510);
   assert.ok(t.get('c').rating < 1500);
 });
+
+test('new achievements: sweeps, flawless, pole, streak, comeback, time trials, relays, event badge, explorer, grinder, rising star', async () => {
+  const { bestGain } = await import('../engine/achievements.js');
+  const identity = (p) => p.id;
+  const lowWins = (slots) => [...slots].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  const play = (ev, order = lowWins) => { for (let b = buildEvent(ev), n = 0; b.nextHeat && n < 200; b = buildEvent(ev), n++) ev.results[b.nextHeat.id] = { entries: order(b.nextHeat.slots).map((pilotId, i) => ({ pilotId, position: i + 1 })) }; return ev; };
+  const day = (d) => new Date(Date.parse('2026-12-01T00:00:00Z') + d * 864e5).toISOString();
+  const bump = (d) => play({ id: `b${d}`, format: 'bump_up', status: 'finished', startsAt: day(d), pilots: pilots(8), settings: { bracketSize: 4, bumpCount: 2, heatsPerBracket: 3, badge: { name: 'Xmas', icon: '🎄' } }, results: {} });
+  // p1 finishes last in its first winners heat, drops to the losers bracket, then wins everything.
+  const de = { id: 'de', format: 'double_elim', status: 'finished', startsAt: day(3), pilots: pilots(8), settings: { heatSize: 4, advanceCount: 2 }, results: {} };
+  runAll(de, (slots, heat) => { const o = lowWins(slots); return heat.id.startsWith('W1') && o[0] === 'p1' ? [...o.slice(1), 'p1'] : o; });
+  const tt = { id: 'tt', format: 'time_trial', status: 'finished', startsAt: day(4), pilots: pilots(4), settings: {}, results: {} };
+  const relay = play({ id: 'r', format: 'points', status: 'finished', startsAt: day(5), teamEvent: true, pilots: pilots(4), settings: { relay: true, teamSize: 2, heatSize: 2, rounds: 1 }, results: {} });
+  const events = [bump(1), bump(2), de, tt, relay];
+  const built = new Map(events.map((e) => [e.id, buildEvent(e)]));
+  const stats = pilotStats({ events, built, identity, ratings: new Map(), keys: ['nobody'] });
+  const has = (k, id) => badgesFor(PILOT_BADGES, stats.get(k)).some((b) => b.id === id);
+  assert.ok(stats.has('nobody'));
+  assert.ok(has('p1', 'cleansweep') && has('p1', 'flawless') && has('p1', 'pole') && has('p1', 'streak'), 'p1 sweeps and wins twice');
+  assert.equal(stats.get('p1').bestStreak, 3);
+  assert.ok(has('p1', 'ttwinner') && has('p3', 'ttpodium') && !has('p4', 'ttpodium'));
+  assert.equal(stats.get('p1').raceWins, 3, 'time trial and relay wins are not race wins');
+  const relayWinner = built.get('r').standings[0].pilotId;
+  for (const p of relay.pilots) assert.equal(has(p.id, 'relaywinner'), p.team === relayWinner, p.id);
+  assert.ok(badgesFor(PILOT_BADGES, stats.get('p8')).some((b) => b.id === 'event:b1' && b.icon === '🎄'));
+  // Comeback: the double-elimination winner came through the losers bracket.
+  assert.equal(built.get('de').standings[0].pilotId, 'p1');
+  assert.ok(has('p1', 'comeback'));
+  assert.ok(!has('p2', 'comeback'));
+  addLeaderboardStats(stats, [{ name: 'Pilot 2', wins: 0, tracks: [{ rank: 2 }, { rank: 5 }] }], (k) => `Pilot ${k.slice(1)}`, { trackCount: 2, history: Array(10).fill({ type: 'pb', pilot: 'pilot 2' }) });
+  assert.ok(has('p2', 'explorer') && has('p2', 'grinder') && has('p2', 'top3'));
+  assert.equal(bestGain([{ at: day(0), rating: 1520 }, { at: day(10), rating: 1610 }, { at: day(50), rating: 1650 }], 30 * 864e5), 110);
+  assert.equal(bestGain([{ at: day(0), rating: 1550 }, { at: day(40), rating: 1640 }], 30 * 864e5), 90);
+});

@@ -8,8 +8,8 @@ export const profileKey = (id) => `p:${id}`;
 
 export function useLeague() {
   return useAsync(async () => {
-    const [events, profiles, teams, vdPilots] = await Promise.all([api.events(), api.profiles(), api.teams(), api.siteData('pilots').catch(() => null)]);
-    return makeLeague(events, profiles, teams, vdPilots || []);
+    const [events, profiles, teams, vdPilots, meta, history] = await Promise.all([api.events(), api.profiles(), api.teams(), api.siteData('pilots').catch(() => null), api.siteData('meta').catch(() => null), api.siteData('history').catch(() => null)]);
+    return makeLeague(events, profiles, teams, vdPilots || [], { trackCount: meta?.tracks?.length || 0, history: history || [] });
   }, []);
 }
 
@@ -34,7 +34,7 @@ export function raceView(event, built, teamById) {
   };
 }
 
-export function makeLeague(rawEvents, profiles, teams, vdPilots = []) {
+export function makeLeague(rawEvents, profiles, teams, vdPilots = [], site = {}) {
   const profileById = new Map(profiles.map((p) => [p.id, p]));
   const events = rawEvents.map((ev) => withProfileTeams(ev, profileById));
   const teamById = new Map(teams.map((t) => [t.id, t]));
@@ -95,11 +95,11 @@ export function makeLeague(rawEvents, profiles, teams, vdPilots = []) {
     .map((t, i) => ({ ...t, rank: t.rating == null ? null : i + 1 }));
 
   // ----- achievements
-  const stats = pilotStats({ events, built, identity, ratings: ratingTable });
+  const stats = pilotStats({ events, built, identity, ratings: ratingTable, keys: profiles.filter((p) => p.status === 'approved').map((p) => profileKey(p.id)) });
   addLeaderboardStats(stats, vdPilots, (k) => {
     const p = profileById.get(k.slice(2));
     return p ? p.velocidrone_name || p.display_name : names.get(k)?.name;
-  });
+  }, site);
   const pilotBadges = (k) => badgesFor(PILOT_BADGES, stats.get(k) || {});
   const raceWins = (k) => stats.get(k)?.raceWins || 0;
   const teamStats = new Map(teamTable.map((t) => [t.teamId, {

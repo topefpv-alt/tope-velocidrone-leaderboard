@@ -3,7 +3,7 @@
 import { buildEvent } from '../../engine/index.js';
 import { checkLogo } from './logo.js';
 
-const KEY = 'vd-demo-db-v7';
+const KEY = 'vd-demo-db-v8';
 const SESSION = 'vd-demo-session';
 const uid = () => crypto.randomUUID();
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -54,7 +54,7 @@ function seed() {
   };
 
   const events = [
-    mkEvent({ name: 'Spring Points Series · Round 1', format: 'points', status: 'finished', startsAt: new Date(now - 21 * day).toISOString(), settings: { heatSize: 4, rounds: 4 }, description: 'Four rounds, mixed line-ups, points for every finish.' }, 12, { play: Infinity }),
+    mkEvent({ name: 'Spring Points Series · Round 1', format: 'points', status: 'finished', startsAt: new Date(now - 21 * day).toISOString(), settings: { heatSize: 4, rounds: 4, badge: { name: 'Spring Series 2026', icon: '🌱' } }, description: 'Four rounds, mixed line-ups, points for every finish.' }, 12, { play: Infinity }),
     mkEvent({ name: 'Winter Bump-Up Cup', format: 'bump_up', status: 'finished', startsAt: new Date(now - 7 * day).toISOString(), settings: { bracketSize: 4, bumpCount: 2, heatsPerBracket: 3 }, description: 'Qualify, then fight your way up from the bottom bracket. Top 2 of every bracket bump up.' }, 16, { play: Infinity }),
     mkEvent({ name: 'Friday Night Elimination', format: 'single_elim', status: 'live', startsAt: new Date(now - 2 * 3600e3).toISOString(), settings: { heatSize: 4, advanceCount: 2 }, description: 'Heats of four, top two go through. Live now.' }, 16, { play: 5 }),
     mkEvent({ name: 'Team Clash #3', format: 'points', status: 'open', teamEvent: true, startsAt: new Date(now + 3 * day).toISOString(), settings: { heatSize: 4, rounds: 3 }, description: 'Four teams, three rounds. Every finish scores for your team.', trackId: 1387, trackName: 'Track 1387' }, 12, { seeded: false }),

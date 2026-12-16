@@ -98,7 +98,7 @@ export default function AdminEvent() {
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const setSetting = (k, v) => setForm((f) => ({ ...f, settings: { ...f.settings, [k]: v } }));
-  const changeFormat = (fmt) => setForm((f) => ({ ...f, format: fmt, relay: fmt !== 'time_trial' && f.relay, settings: { ...FORMATS[fmt].defaults, ...(f.settings.teamSize ? { teamSize: f.settings.teamSize } : {}) } }));
+  const changeFormat = (fmt) => setForm((f) => ({ ...f, format: fmt, relay: fmt !== 'time_trial' && f.relay, settings: { ...FORMATS[fmt].defaults, ...(f.settings.teamSize ? { teamSize: f.settings.teamSize } : {}), ...(f.settings.badge ? { badge: f.settings.badge } : {}) } }));
   const relay = form.relay && form.format !== 'time_trial';
   // In a team relay the racers are teams, so "pilots per heat" means teams per heat.
   const fieldLabel = (label) => (relay ? label.replace(/^Pilots/, 'Teams').replace('everyone meets everyone', 'every team meets every team') : label);
@@ -112,7 +112,9 @@ export default function AdminEvent() {
     if (form.format === 'double_elim' && Number(s.advanceCount) * 2 > Number(s.heatSize)) return setError('Double elimination: advance count can be at most half the heat size, so the grand final fits the top finishers of both brackets.');
     const track = form.trackOther ? null : tracks.find((t) => String(t.id) === String(form.trackId));
     if (form.trackOther && !/^[1-9][0-9]{0,8}$/.test(String(form.trackId || '').trim())) return setError('Enter the VelociDrone track id (a number).');
-    const numeric = Object.fromEntries(Object.entries(s).filter(([k]) => !['qualifying', 'trackOfficial', 'relay', 'teamSize'].includes(k)).map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
+    const numeric = Object.fromEntries(Object.entries(s).filter(([k]) => !['qualifying', 'trackOfficial', 'relay', 'teamSize', 'badge'].includes(k)).map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
+    const badgeName = String(s.badge?.name || '').trim().slice(0, 40);
+    if (badgeName) numeric.badge = { name: badgeName, icon: Array.from(String(s.badge?.icon || '').trim()).slice(0, 2).join('') || '🎖️' };
     if (relay) { numeric.relay = true; numeric.teamSize = Math.min(8, Math.max(1, Number(s.teamSize) || 3)); }
     // Custom tracks need VelociDrone's "user track" flag when the times are read.
     if (form.trackOther) numeric.trackOfficial = !form.trackCustom;
@@ -200,6 +202,10 @@ export default function AdminEvent() {
           {form.format !== 'time_trial' && (
             <label className="field">Points per place<input value={(form.settings.pointsTable || []).join(', ')} onChange={(e) => setSetting('pointsTable', e.target.value.split(/[ ,]+/).filter(Boolean).map(Number).filter(Number.isFinite))} /><span className="hint">1st, 2nd, 3rd… e.g. 10, 7, 5, 3</span></label>
           )}
+        </div>
+        <div className="form-grid" style={{ marginTop: 14 }}>
+          <label className="field">Finisher badge (optional)<input value={form.settings.badge?.name || ''} maxLength={40} placeholder="e.g. Christmas Flyer 2026" onChange={(e) => setSetting('badge', { ...(form.settings.badge || {}), name: e.target.value })} /><span className="hint">Everyone who finishes this race gets this badge on their profile once it's marked finished.</span></label>
+          <label className="field">Badge icon<input value={form.settings.badge?.icon || ''} maxLength={4} placeholder="🎄" onChange={(e) => setSetting('badge', { ...(form.settings.badge || {}), icon: e.target.value })} /><span className="hint">One emoji</span></label>
         </div>
         <label className="field" style={{ marginTop: 14 }}>Description<textarea rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder={FORMATS[form.format].blurb} /></label>
         {relay && <p className="dim small" style={{ marginTop: 14 }}>Team relay: pilots sign up (or their team manager signs them up) and race for the team on their profile. In VelociDrone one pilot per team flies at a time, then the next, until all have flown; the team time is the total. Teams are seeded by adding up their pilots' qualifying times. Each heat, enter the order the teams finished in and the team time. It changes the team rating, and each team pilot's own rating a little.</p>}

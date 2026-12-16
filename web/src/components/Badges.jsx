@@ -4,7 +4,9 @@ import { PILOT_BADGES, TEAM_BADGES } from '../../../engine/index.js';
 export function BadgeWall({ earned, kind = 'pilot', showLocked = true }) {
   const all = kind === 'team' ? TEAM_BADGES : PILOT_BADGES;
   const have = new Set(earned.map((b) => b.id));
-  const list = showLocked ? all : all.filter((b) => have.has(b.id));
+  // Event badges (set on a race) only exist once earned; they lead the wall.
+  const special = earned.filter((b) => b.id.startsWith('event:'));
+  const list = [...special, ...(showLocked ? all : all.filter((b) => have.has(b.id)))];
   if (!list.length) return <span className="dim">No badges yet.</span>;
   return (
     <div className="badges">
