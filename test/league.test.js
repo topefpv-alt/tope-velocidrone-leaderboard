@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildEvent, makeLeague, PILOT_BADGES, badgesFor, addLeaderboardStats } from '../engine/index.js';
+import { syncAchievements } from '../src/update.js';
+
+const day = (d) => new Date(Date.parse('2026-12-01T18:00:00Z') + d * 864e5).toISOString();
+const profiles = [1, 2, 3, 4].map((i) => ({ id: `u${i}`, display_name: `Pilot ${i}`, velocidrone_name: `VD${i}`, status: 'approved', team_id: i % 2 ? 't1' : 't2' }));
+const teams = [{ id: 't1', name: 'Blue' }, { id: 't2', name: 'Red' }];
+const entries = () => profiles.map((p, i) => ({ id: `e${i + 1}`, profileId: p.id, name: p.display_name, seedTime: 30 + i }));
+function play(ev) {
+  for (let b = buildEvent(ev), n = 0; b.nextHeat && n < 100; b = buildEvent(ev), n++) {
+    const order = [...b.nextHeat.slots].sort();
+    ev.results[b.nextHeat.id] = { entries: order.map((pilotId, i) => ({ pilotId, position: i + 1 })) };
+  }
+  return ev;
+}
+const race = (id, d) => play({ id, name: `Race ${id}`, format: 'points', status: 'finished', startsAt: day(d), pilots: entries(), settings: { heatSize: 4, rounds: 2 }, results: {} });
+
+test('badges carry the date and race they were earned at; the feed lists wins and badges', () => {
+  const L = makeLeague([race('a', 1), race('b', 3)], profiles, teams);
+  const champ = L.pilotBadges('p:u1').find((b) => b.id === 'champion');
+  assert.equal(champ.eventId, 'a', 'first won at race a');
+  assert.ok(champ.at.startsWith('2026-12-02'));
+  const feed = L.feed();
+  assert.equal(feed.filter((f) => f.type === 'race_win').length, 2);
+  assert.ok(feed.some((f) => f.type === 'badge' && f.profileId === 'u1' && f.badge.name === 'Race champion'));
+  assert.ok(feed.every((f, i) => i === 0 || String(feed[i - 1].at) >= String(f.at)), 'newest first');
+});
+
+test('the achievement log keeps badges that were lost, with dates', () => {
+  const log = [
+    { subject_type: 'pilot', subject_id: 'u2', badge_id: 'record', name: 'FRL Record Holder', icon: '🏁', earned_at: day(0), lost_at: day(2), event_id: null },
+    { subject_type: 'pilot', subject_id: 'u1', badge_id: 'champion', name: 'Race champion', icon: '🏆', earned_at: day(1), lost_at: null, event_id: 'a' },
+  ];
+  const L = makeLeague([race('a', 1)], profiles, teams, [], { log });
+  const h = L.badgeHistory('pilot', 'u2');
+  assert.ok(h.some((b) => b.id === 'record' && b.lostAt === day(2)), 'old record kept with its end date');
+  assert.equal(L.pilotBadges('p:u1').find((b) => b.id === 'champion').at, day(1), 'logged date wins');
+});
+
+test('rating club badges go to 2000; FRL and VelociDrone record and top badges', () => {
+  const has = (s, id) => badgesFor(PILOT_BADGES, s).some((b) => b.id === id);
+  assert.ok(has({ peak: 2001 }, 'r2000') && has({ peak: 1950 }, 'r1900') && !has({ peak: 1950 }, 'r2000'));
+  const stats = new Map([['p:u1', {}], ['p:u2', {}]]);
+  addLeaderboardStats(stats, [
+    { name: 'VD1', wins: 1, tracks: [{ trackId: 7, trackName: 'Split-S', official: true, rank: 1, vdRank: 1, setAt: day(1) }, { trackId: 41234, trackName: 'ER', official: false, rank: 2, vdRank: 1 }] },
+    { name: 'VD2', wins: 0, tracks: [{ trackId: 7, trackName: 'Split-S', official: true, rank: 2, vdRank: 9 }] },
+  ], (k) => `VD${k.slice(3)}`, { trackCount: 2 });
+  const p1 = badgesFor(PILOT_BADGES, stats.get('p:u1'));
+  const p2 = badgesFor(PILOT_BADGES, stats.get('p:u2'));
+  const ids = (l) => l.map((b) => b.id);
+  assert.deepEqual(['record', 'top3', 'vdrecord', 'vdtop10', 'track:7', 'world:7'].filter((x) => !ids(p1).includes(x)), []);
+  assert.ok(!ids(p1).includes('world:41234'), 'custom tracks have no VelociDrone record badge');
+  assert.equal(p1.find((b) => b.id === 'record').name, 'FRL Record Holder');
+  assert.equal(p1.find((b) => b.id === 'vdrecord').name, 'Record Holder');
+  assert.ok(ids(p2).includes('vdtop10') && ids(p2).includes('top3') && !ids(p2).includes('vdrecord') && !ids(p2).includes('record'));
+});
+
+test('unbeaten: a team that wins every heat of a round robin relay', () => {
+  const ev = play({ id: 'rr', name: 'RR', format: 'round_robin', status: 'finished', startsAt: day(1), teamEvent: true,
+    pilots: entries().map((e, i) => ({ ...e, team: i % 2 ? 't2' : 't1' })), settings: { relay: true, teamSize: 2, heatSize: 2 }, results: {} });
+  const L = makeLeague([ev], profiles, teams);
+  const winner = L.built.get('rr').standings[0].pilotId;
+  assert.ok(L.teamBadges(winner).some((b) => b.id === 'unbeaten'));
+  assert.ok(!L.teamBadges(winner === 't1' ? 't2' : 't1').some((b) => b.id === 'unbeaten'));
+});
+
+test('syncAchievements logs new badges and closes ones no longer held', async () => {
+  const rowsOf = (ev) => ({ id: ev.id, name: ev.name, format: ev.format, status: ev.status, starts_at: ev.startsAt, settings: ev.settings, results: ev.results, team_event: false,
+    event_pilots: ev.pilots.map((p, i) => ({ id: p.id, profile_id: p.profileId, name: p.name, seed_time: p.seedTime, created_at: `0${i}` })) });
+  const stored = [{ id: 99, subject_type: 'pilot', subject_id: 'u3', badge_id: 'record', earned_at: day(0), lost_at: null }];
+  const added = [], lost = [];
+  const db = {
+    openAchievements: async () => stored,
+    leagueData: async () => ({ events: [rowsOf(race('a', 1))], profiles, teams }),
+    addAchievements: async (rows) => added.push(...rows),
+    loseAchievements: async (ids, at) => lost.push({ ids, at }),
+  };
+  const res = await syncAchievements({ db, pilots: [], meta: { tracks: [] }, history: [], now: day(5) });
+  assert.equal(res.lost, 1);
+  assert.deepEqual(lost[0], { ids: [99], at: day(5) });
+  const champ = added.find((r) => r.subject_id === 'u1' && r.badge_id === 'champion');
+  assert.ok(champ && champ.event_id === 'a' && champ.earned_at.startsWith('2026-12-02'));
+  assert.equal(await syncAchievements({ db: { ...db, openAchievements: async () => null }, now: day(5) }), null, 'no table: skipped');
+});

@@ -6,7 +6,7 @@ import { useAsync } from '../lib.js';
 import { useLeague } from '../league.js';
 import { Avatar, ErrorBox, Flag, Loading, TeamLogo } from '../components/ui.jsx';
 import { checkLogo } from '../logo.js';
-import { BadgeWall } from '../components/Badges.jsx';
+import { BadgeWall, BadgeHistory } from '../components/Badges.jsx';
 import { hasRole } from '../roles.jsx';
 
 export default function Teams() {
@@ -50,7 +50,8 @@ function TeamCard({ team, L, canManage, isManager, auth, reload, me }) {
         {stat?.rating != null && <span style={{ textAlign: 'right' }}><span className="team-rating">{stat.rating}</span><span className="team-total">{L.teamLine(stat)}</span></span>}
       </div>
       <div className="dim small" style={{ marginTop: 4 }}>{stat?.rank ? `#${stat.rank} team` : 'Unrated'} · {members.length} pilots{managers.length ? ` · managed by ${managers.map((m) => m.p.display_name).join(', ')}` : ''}</div>
-      <div style={{ margin: '14px 0' }}><BadgeWall earned={L.teamBadges(team.id)} kind="team" showLocked={false} /></div>
+      <div style={{ margin: '14px 0' }}><BadgeWall earned={L.teamBadges(team.id)} kind="team" showLocked={false} />
+        {L.badgeHistory('team', team.id).length > 0 && <details className="small" style={{ marginTop: 10 }}><summary className="dim">Achievement history</summary><BadgeHistory items={L.badgeHistory('team', team.id)} /></details>}</div>
       <div style={{ display: 'grid', gap: 8 }}>
         {members.length ? members.map(({ p, r }, i) => (
           <div key={p.id} className="pilot-cell">

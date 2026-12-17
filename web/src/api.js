@@ -1,3 +1,4 @@
+import { fromRow } from '../../engine/index.js';
 // Data layer. Two backends with the same interface:
 //  - Supabase (production): Discord login, approval gate and rules enforced by the database.
 //  - Demo (no Supabase configured): everything in localStorage with fake logins, so the
@@ -135,6 +136,11 @@ function createSupabaseBackend(sb) {
     async cancelTeamRequest(id) { must(await sb.rpc('cancel_team_request', { request: id })); },
 
     // Leaderboard tracks: race managers add and edit; only admins remove (kept, restorable).
+    async achievementLog() {
+      const { data, error } = await sb.from('achievement_log').select('*').order('earned_at', { ascending: false }).limit(5000);
+      if (error) return null; // table not created yet: badges still show, without history
+      return data;
+    },
     async leaderboardTracks() { return must(await sb.from('leaderboard_tracks').select('*').order('sort').order('created_at')); },
     async addLeaderboardTrack(t) {
       const { error } = await sb.from('leaderboard_tracks').insert(t);
@@ -179,16 +185,7 @@ function entryRow(e) {
   return out;
 }
 
-// DB row <-> engine event
-export function fromRow(r) {
-  return {
-    id: r.id, name: r.name, description: r.description, format: r.format, status: r.status,
-    startsAt: r.starts_at, trackId: r.track_id, trackName: r.track_name, teamEvent: r.team_event,
-    settings: r.settings || {}, results: r.results || {}, qualifyingStatus: r.qualifying_status || null,
-    pilots: (r.event_pilots || []).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
-      .map((p) => ({ id: p.id, profileId: p.profile_id, name: p.name, team: p.team_id, seedTime: p.seed_time == null ? undefined : Number(p.seed_time) })),
-  };
-}
+export { fromRow };
 function toRow(ev) {
   return { name: ev.name, description: ev.description || '', format: ev.format, status: ev.status, starts_at: ev.startsAt, track_id: ev.trackId || null, track_name: ev.trackName || null, team_event: !!ev.teamEvent, settings: ev.settings || {}, ...('qualifyingStatus' in ev ? { qualifying_status: ev.qualifyingStatus } : {}) };
 }

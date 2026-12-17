@@ -26,21 +26,38 @@ export const PILOT_BADGES = [
   { id: 'rising', icon: '📈', name: 'Rising star', desc: 'Gained 100 rating points within 30 days', test: (s) => s.bestGain30 >= 100 },
   { id: 'r1600', icon: '🌶️', name: '1600 club', desc: 'Reached a 1600 rating', test: (s) => s.peak >= 1600 },
   { id: 'r1700', icon: '⚡', name: '1700 club', desc: 'Reached a 1700 rating', test: (s) => s.peak >= 1700 },
-  { id: 'record', icon: '🏁', name: 'Record holder', desc: 'Fastest FRL pilot on a league track', test: (s) => s.trackRecords >= 1 },
-  { id: 'top3', icon: '🎯', name: 'Top 3', desc: 'Top 3 FRL pilots on a league track', test: (s) => s.bestTrackRank != null && s.bestTrackRank <= 3 },
-  { id: 'explorer', icon: '🧭', name: 'Explorer', desc: 'A time on every league track (2+ tracks)', test: (s) => s.leagueTracks >= 2 && s.tracksFlown >= s.leagueTracks },
-  { id: 'grinder', icon: '⚙️', name: 'Grinder', desc: '10 new personal bests on league tracks', test: (s) => s.pbs >= 10 },
+  { id: 'r1800', icon: '☄️', name: '1800 club', desc: 'Reached an 1800 rating', test: (s) => s.peak >= 1800 },
+  { id: 'r1900', icon: '🌋', name: '1900 club', desc: 'Reached a 1900 rating', test: (s) => s.peak >= 1900 },
+  { id: 'r2000', icon: '🐐', name: '2000 club', desc: 'Reached a 2000 rating', test: (s) => s.peak >= 2000 },
+  { id: 'record', icon: '🏁', name: 'FRL Record Holder', desc: 'Fastest FRL pilot on one of the FRL leaderboard tracks', test: (s) => s.trackRecords >= 1, live: true },
+  { id: 'top3', icon: '🎯', name: 'FRL Top 3', desc: 'Top 3 FRL pilots on one of the FRL leaderboard tracks', test: (s) => s.bestTrackRank != null && s.bestTrackRank <= 3, live: true },
+  { id: 'vdrecord', icon: '🌍', name: 'Record Holder', desc: 'Fastest of all VelociDrone pilots on an official track (FRL leaderboard tracks)', test: (s) => s.vdRecords >= 1, live: true },
+  { id: 'vdtop10', icon: '🔟', name: 'Top 10', desc: 'Top 10 of all VelociDrone pilots on an official track (FRL leaderboard tracks)', test: (s) => s.bestVdRank != null && s.bestVdRank <= 10, live: true },
+  { id: 'explorer', icon: '🧭', name: 'Explorer', desc: 'A time on every league track (2+ tracks)', test: (s) => s.leagueTracks >= 2 && s.tracksFlown >= s.leagueTracks, live: true },
+  { id: 'grinder', icon: '⚙️', name: 'Grinder', desc: '10 new personal bests on league tracks', test: (s) => s.pbs >= 10, live: true },
 ];
 
 export const TEAM_BADGES = [
   { id: 'teamchamps', icon: '🏆', name: 'Team champions', desc: 'Won a team race', test: (s) => s.teamRaceWins >= 1 },
   { id: 'topteam', icon: '👑', name: 'Top team', desc: 'Number 1 team rating', test: (s) => s.rank === 1 && s.members >= 1 },
   { id: 'elite', icon: '💎', name: 'Elite squad', desc: 'Team rating 1550 or more', test: (s) => s.rating >= 1550 },
-  { id: 'fullsquad', icon: '👥', name: 'Full squad', desc: '5 or more pilots', test: (s) => s.members >= 5 },
+  { id: 'unbeaten', icon: '🛡️', name: 'Unbeaten', desc: 'Won a round robin team race without losing a heat', test: (s) => s.unbeaten >= 1 },
+  { id: 'fullsquad', icon: '👥', name: 'Full squad', desc: '5 or more pilots', test: (s) => s.members >= 5, live: true },
   { id: 'trophycase', icon: '🏅', name: 'Trophy case', desc: 'Team pilots won 3 races', test: (s) => s.memberRaceWins >= 3 },
 ];
 
-export const badgesFor = (list, stats) => [...list.filter((b) => b.test(stats)).map(({ test, ...b }) => b), ...(stats.eventBadges || [])];
+/** When a race was decided: its last result, or a time trial's close; else its start. */
+export function eventEnd(ev) {
+  const times = Object.values(ev.results || {}).map((r) => Date.parse(r?.completedAt)).filter(Number.isFinite);
+  if (ev.format === 'time_trial' && ev.settings?.qualifying?.closesAt) times.push(Date.parse(ev.settings.qualifying.closesAt));
+  return times.length ? new Date(Math.max(...times)).toISOString() : ev.startsAt;
+}
+
+export const badgesFor = (list, stats) => [
+  ...list.filter((b) => b.test(stats)).map(({ test, ...b }) => ({ ...b, at: stats.dates?.[b.id] ?? null })),
+  ...(stats.eventBadges || []),
+  ...(stats.trackBadges || []),
+];
 
 /**
  * Per-pilot stats from events.
@@ -53,7 +70,7 @@ export function pilotStats({ events, built, identity, ratings, keys = [] }) {
   const stats = new Map();
   const get = (k) => {
     if (!stats.has(k)) stats.set(k, {
-      heats: 0, heatWins: 0, bestHeatWinsInRace: 0, podiums: 0, raceWins: 0, bestClimb: 0, teamRaces: 0, bestUpset: 0, peak: 0, trackRecords: 0, bestTrackRank: null,
+      heats: 0, heatWins: 0, bestHeatWinsInRace: 0, podiums: 0, raceWins: 0, bestClimb: 0, teamRaces: 0, bestUpset: 0, peak: 0, trackRecords: 0, bestTrackRank: null, vdRecords: 0, bestVdRank: null,
       cleanSweeps: 0, flawless: 0, poles: 0, bestStreak: 0, streak: 0, comebacks: 0, ttPodiums: 0, ttWins: 0, relayWins: 0, bestGain30: 0, pbs: 0, tracksFlown: 0, leagueTracks: 0,
       eventBadges: [],
     });
@@ -146,7 +163,7 @@ export function pilotStats({ events, built, identity, ratings, keys = [] }) {
     // trial or flew a heat (themselves, or their team in a relay).
     const eb = ev.settings?.badge;
     if (eb?.name && finished) {
-      const badge = { id: `event:${ev.id}`, icon: eb.icon || '🎖️', name: String(eb.name), desc: `Finished ${ev.name}` };
+      const badge = { id: `event:${ev.id}`, icon: eb.icon || '🎖️', name: String(eb.name), desc: `Finished ${ev.name}`, at: eventEnd(ev), eventId: ev.id };
       const done = tt ? ev.pilots.filter((p) => Number.isFinite(p.seedTime))
         : relay ? ev.pilots.filter((p) => p.team && b.heats.some((h) => ev.results?.[h.id]?.entries?.some((e) => e.pilotId === p.team)))
         : ev.pilots.filter((p) => flown.has(p.id));
@@ -180,9 +197,6 @@ export function bestGain(history, span, start = 1500) {
 
 /** Add VelociDrone leaderboard facts (records held, best rank) for pilots matched by name. */
 export function addLeaderboardStats(stats, vdPilots, nameOf, { trackCount = 0, history = [] } = {}) {
-  // New personal bests per VelociDrone pilot, from the update history.
-  const pbBy = new Map();
-  for (const e of history || []) if (e.type === 'pb') { const n = String(e.pilot || '').toLowerCase(); pbBy.set(n, (pbBy.get(n) || 0) + 1); }
   for (const s of stats.values()) s.leagueTracks = trackCount;
   const byName = new Map((vdPilots || []).map((p) => [p.name.toLowerCase(), p]));
   for (const [k, s] of stats) {
@@ -191,7 +205,28 @@ export function addLeaderboardStats(stats, vdPilots, nameOf, { trackCount = 0, h
     s.trackRecords = vd.wins || 0;
     s.bestTrackRank = Math.min(...vd.tracks.map((t) => t.rank));
     s.tracksFlown = vd.tracks.length;
-    s.pbs = pbBy.get(vd.name.toLowerCase()) || 0;
+    const official = vd.tracks.filter((t) => t.official !== false && t.vdRank != null);
+    s.vdRecords = official.filter((t) => t.vdRank === 1).length;
+    s.bestVdRank = official.length ? Math.min(...official.map((t) => t.vdRank)) : null;
+    const mine = (history || []).filter((e) => e.type === 'pb' && String(e.pilot || '').toLowerCase() === vd.name.toLowerCase()).sort((x, y) => String(x.seenAt).localeCompare(String(y.seenAt)));
+    s.pbs = mine.length;
+    // When the leaderboard badges were earned, as far as the data tells.
+    const setAt = (list) => list.map((t) => t.setAt).filter(Boolean).sort();
+    s.dates = {
+      ...(s.dates || {}),
+      record: setAt(vd.tracks.filter((t) => t.rank === 1))[0] ?? null,
+      top3: setAt(vd.tracks.filter((t) => t.rank <= 3))[0] ?? null,
+      vdrecord: setAt(official.filter((t) => t.vdRank === 1))[0] ?? null,
+      vdtop10: setAt(official.filter((t) => t.vdRank <= 10))[0] ?? null,
+      explorer: setAt(vd.tracks).pop() ?? null,
+      grinder: mine[9]?.seenAt ?? null,
+    };
+    // One badge per league track a pilot holds the FRL record on, and per official track
+    // where they are the fastest of everyone on VelociDrone.
+    s.trackBadges = [
+      ...vd.tracks.filter((t) => t.rank === 1).map((t) => ({ id: `track:${t.trackId}`, icon: '🏁', name: `FRL Record Holder: ${t.trackName}`, desc: `Fastest FRL pilot on ${t.trackName}`, at: t.setAt ?? null, live: true })),
+      ...vd.tracks.filter((t) => t.vdRank === 1 && t.official !== false).map((t) => ({ id: `world:${t.trackId}`, icon: '🌍', name: `Record Holder: ${t.trackName}`, desc: `VelociDrone track record on ${t.trackName}: fastest of all pilots`, at: t.setAt ?? null, live: true })),
+    ];
   }
   return stats;
 }

@@ -12,7 +12,7 @@ export function derivePilots(boards) {
       const p = pilots.get(k);
       p.name = r.pilot;
       p.country = r.country || p.country;
-      p.tracks.push({ trackId: track.id, trackName: track.name, rank: r.rank, time: r.time, gap: r.time - record, entries: rows.length, model: r.model ?? null, setAt: r.setAt ?? null });
+      p.tracks.push({ trackId: track.id, trackName: track.name, official: track.official !== false, rank: r.rank, vdRank: r.vdRank ?? null, time: r.time, gap: r.time - record, entries: rows.length, model: r.model ?? null, setAt: r.setAt ?? null });
       p.score += Math.round((1000 * record) / r.time);
       if (r.rank === 1) p.wins++;
     }

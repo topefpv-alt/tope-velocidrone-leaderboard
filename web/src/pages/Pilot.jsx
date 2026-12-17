@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useLeague } from '../league.js';
 import { useSite, dateOnly } from '../lib.js';
 import { Avatar, ErrorBox, Flag, Loading, Rel, Sparkline, TeamLogo, TimeGap } from '../components/ui.jsx';
-import { BadgeWall } from '../components/Badges.jsx';
+import { BadgeWall, BadgeHistory } from '../components/Badges.jsx';
 import { Feed } from '../components/Feed.jsx';
 import { FORMATS } from '../../../engine/index.js';
 import { RoleBadges } from '../roles.jsx';
@@ -59,6 +59,9 @@ export function PilotCard({ L, profile }) {
         <section>
           <h2>Achievements</h2>
           <BadgeWall earned={L.pilotBadges(key)} />
+          <h2>Achievement history</h2>
+          <p className="dim small" style={{ marginTop: -6 }}>Every badge with the date it was earned. Badges that can be lost (records, top spots) stay here with the date they were held until.</p>
+          <BadgeHistory items={L.badgeHistory('pilot', profile.id)} />
           <h2>Races</h2>
           {races.length ? (
             <div className="table-wrap">

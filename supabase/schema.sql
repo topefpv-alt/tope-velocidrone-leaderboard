@@ -601,17 +601,37 @@ revoke execute on function public.hand_over_team_manager(uuid), public.add_team_
 grant execute on function public.hand_over_team_manager(uuid), public.add_team_manager(uuid), public.review_team_request(uuid, boolean), public.cancel_team_request(uuid), public.set_team_logo(uuid, text), public.can_upload_logo(text) to authenticated;
 
 -- ---------------------------------------------------------------- table access
+-- Achievement log: every badge a pilot or team has held, with when it was earned and,
+-- for one that no longer applies, when it was lost. Written only by the update job
+-- (service role); everyone can read it.
+create table if not exists public.achievement_log (
+  id bigint generated always as identity primary key,
+  subject_type text not null check (subject_type in ('pilot', 'team')),
+  subject_id uuid not null,
+  badge_id text not null check (char_length(badge_id) between 1 and 80),
+  name text not null check (char_length(name) between 1 and 80),
+  icon text not null default '🎖️' check (char_length(icon) <= 16),
+  event_id uuid,
+  earned_at timestamptz not null default now(),
+  lost_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists achievement_log_open on public.achievement_log (subject_type, subject_id, badge_id) where lost_at is null;
+alter table public.achievement_log enable row level security;
+drop policy if exists "read achievements" on public.achievement_log;
+create policy "read achievements" on public.achievement_log for select using (true);
+
 -- Newer Supabase projects don't grant table access to the API roles automatically.
 -- Grants say which kind of statement a role may run at all; the row level security
 -- policies above decide which rows. Nothing here widens what the policies allow.
 grant usage on schema public to anon, authenticated, service_role;
 revoke all on public.teams, public.profiles, public.member_private, public.events, public.event_pilots,
-  public.team_invites, public.team_requests, public.site_data, public.leaderboard_tracks from anon, authenticated;
+  public.team_invites, public.team_requests, public.site_data, public.leaderboard_tracks, public.achievement_log from anon, authenticated;
 -- Visitors: read only.
-grant select on public.teams, public.profiles, public.events, public.event_pilots, public.site_data, public.leaderboard_tracks to anon;
+grant select on public.teams, public.profiles, public.events, public.event_pilots, public.site_data, public.leaderboard_tracks, public.achievement_log to anon;
 -- Logged-in members: read, plus the writes their policies allow.
 grant select on public.teams, public.profiles, public.member_private, public.events, public.event_pilots,
-  public.team_invites, public.team_requests, public.site_data, public.leaderboard_tracks to authenticated;
+  public.team_invites, public.team_requests, public.site_data, public.leaderboard_tracks, public.achievement_log to authenticated;
 -- Leaderboard tracks: add and edit only; "remove" is an update (admins), never a delete.
 grant insert, update on public.leaderboard_tracks to authenticated;
 grant update on public.profiles to authenticated;

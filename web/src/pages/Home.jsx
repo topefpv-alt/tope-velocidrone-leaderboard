@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { useAsync, useSite, dateTime } from '../lib.js';
 import { Countdown, Flag, StatusBadge, Time, Rel, TeamLogo } from '../components/ui.jsx';
 import { useLeague } from '../league.js';
-import { Feed } from '../components/Feed.jsx';
+import { Feed, mergeFeed } from '../components/Feed.jsx';
 import { slugMap } from '../leaderboard-utils.js';
 import { TrackCard } from './Tracks.jsx';
 
@@ -78,7 +78,7 @@ export default function Home() {
       <div className="cols">
         <section>
           <h2>Latest results <Link className="more" to="/history">History →</Link></h2>
-          <Feed events={(history.data || []).slice(0, 12)} pilotSlugs={slugMap(pilots.data)} />
+          <Feed events={mergeFeed(history.data, league.data?.feed()).slice(0, 12)} pilotSlugs={slugMap(pilots.data)} />
         </section>
         <div>
         <section>

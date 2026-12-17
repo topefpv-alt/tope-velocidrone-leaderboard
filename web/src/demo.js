@@ -210,6 +210,7 @@ export function createDemoBackend() {
       save(); notify(); return team.id;
     },
     async cancelTeamRequest(id) { const r = find(load().requests || [], id); r.status = 'cancelled'; save(); },
+    async achievementLog() { return null; },
     async leaderboardTracks() {
       const d = load();
       if (!d.lbTracks) {

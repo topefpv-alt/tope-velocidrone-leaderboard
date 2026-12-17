@@ -380,3 +380,11 @@ tr.me-row td:first-child, .bracket-row.me-row, .heat-line.me-row { box-shadow: i
 .help-card { margin-top: 14px; padding: 12px 14px; border: 1px solid rgba(0, 229, 255, .3); border-radius: 10px; background: rgba(0, 229, 255, .05); font-size: 13.5px; color: var(--muted); max-width: 640px; }
 .help-card b { color: var(--text); }
 .help-card ol { margin: 6px 0; padding-left: 20px; }
+
+/* Achievement dates and history */
+.ach small.ach-date { color: var(--cyan); opacity: .85; margin-top: 2px; }
+.badge.ach { background: rgba(255, 46, 136, .14); color: var(--pink); }
+.badge-history li { grid-template-columns: 34px 1fr auto; }
+.badge-history .ach-icon { font-size: 20px; text-align: center; filter: drop-shadow(0 0 6px rgba(255, 46, 136, .45)); }
+.badge-history li.lost { opacity: .6; }
+.badge-history li.lost .ach-icon { filter: grayscale(1); }

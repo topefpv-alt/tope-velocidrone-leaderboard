@@ -3,8 +3,9 @@
 import { loadConfig, loadDotEnv } from './util.js';
 import { createSource } from './sources/index.js';
 import { createStore } from './store.js';
-import { diffLeaderboards, rankRows } from './leaderboard.js';
+import { diffLeaderboards, rankRows, pilotKey } from './leaderboard.js';
 import { derivePilots } from './derive.js';
+import { makeLeague, currentAchievements, fromRow } from '../engine/index.js';
 import { runQualifying, supabaseRaceDb } from './qualifying.js';
 import { findTrack } from './sources/velocidrone.js';
 
@@ -108,7 +109,9 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
     try {
       const all = await source.getLeaderboard(track, config);
       for (const r of all) if (r.pilot) addName(r.pilot, t.id);
-      rows = rankRows(all.filter(keep));
+      // Rank among everyone on VelociDrone (vdRank), then among FRL pilots (rank).
+      const world = new Map(rankRows(all).map((r) => [pilotKey(r), r.rank]));
+      rows = rankRows(all.filter(keep)).map((r) => ({ ...r, vdRank: world.get(pilotKey(r)) ?? null }));
       if (registry) log(`${track.name}: ${all.length} pilots on VelociDrone, ${rows.length} of them registered FRL pilots`);
     } catch (e) {
       failures++;
@@ -153,6 +156,11 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   let qualifying = null;
   if (raceDb) {
     try { qualifying = await runQualifying({ db: raceDb, source, config, now, rowsByTrack, knownTracks: tracks, log }); } catch (e) { log(`! Qualifying sync: ${e.message}`); }
+  }
+
+  // Achievement log: note new badges and badges no longer held.
+  if (raceDb?.openAchievements) {
+    try { await syncAchievements({ db: raceDb, pilots: writes.pilots, meta: writes.meta, history, now, log }); } catch (e) { log(`! Achievements: ${e.message}`); }
   }
 
   if (failures && failures === tracks.length) throw new Error('Every track failed to update.');
@@ -237,4 +245,22 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     (r) => console.log(`Done: ${r.newEvents} new results${r.failures ? `, ${r.failures} tracks failed` : ''}.`),
     (e) => { console.error(e.message); process.exit(1); },
   );
+}
+
+/** Compare the badges held now with the stored log: add new ones, mark lost ones. */
+export async function syncAchievements({ db, pilots, meta, history, now, log = () => {} }) {
+  const open = await db.openAchievements();
+  if (open === null) { log('Achievement log table missing: run supabase/schema.sql to keep badge history.'); return null; }
+  const { events, profiles, teams } = await db.leagueData();
+  const L = makeLeague(events.map(fromRow), profiles, teams, pilots || [], { trackCount: meta?.tracks?.length || 0, history: history || [], log: null });
+  const want = currentAchievements(L);
+  const key = (r) => `${r.subject_type}|${r.subject_id}|${r.badge_id}`;
+  const have = new Map(open.map((r) => [key(r), r]));
+  const wanted = new Set(want.map(key));
+  const added = want.filter((r) => !have.has(key(r))).map((r) => ({ ...r, earned_at: r.earned_at || now, event_id: r.event_id || null }));
+  const lost = open.filter((r) => !wanted.has(key(r))).map((r) => r.id);
+  if (added.length) await db.addAchievements(added);
+  if (lost.length) await db.loseAchievements(lost, now);
+  log(`Achievements: ${added.length} new, ${lost.length} no longer held, ${want.length} held now.`);
+  return { added: added.length, lost: lost.length };
 }

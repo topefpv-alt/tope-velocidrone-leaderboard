@@ -197,6 +197,35 @@ export function supabaseRaceDb(url, key, fetchImpl = fetch) {
     async setSeed(entryId, time) {
       await call(`event_pilots?id=eq.${encodeURIComponent(entryId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ seed_time: time }) }, 'write seed time');
     },
+    /** Everything the league badges are worked out from. */
+    async leagueData() {
+      const [events, profiles, teams] = await Promise.all([
+        call('events?select=*,event_pilots(*)&status=neq.draft&order=starts_at.asc', {}, 'read races'),
+        call('profiles?select=*', {}, 'read members'),
+        call('teams?select=*', {}, 'read teams'),
+      ]);
+      return { events, profiles, teams };
+    },
+    /** Badges held now (lost_at empty); null when the table doesn't exist yet. */
+    async openAchievements() {
+      const res = await fetchImpl(`${base}/achievement_log?select=id,subject_type,subject_id,badge_id&lost_at=is.null`, { headers });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        if (res.status === 404 || /PGRST205|42P01|does not exist|Could not find the table/i.test(text)) return null;
+        throw new Error(`Supabase read achievements: HTTP ${res.status} ${text}`);
+      }
+      return res.json();
+    },
+    async addAchievements(rows) {
+      for (let i = 0; i < rows.length; i += 200) {
+        await call('achievement_log', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(rows.slice(i, i + 200)) }, 'write achievements');
+      }
+    },
+    async loseAchievements(ids, at) {
+      for (let i = 0; i < ids.length; i += 100) {
+        await call(`achievement_log?id=in.(${ids.slice(i, i + 100).map(Number).join(',')})`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ lost_at: at }) }, 'close achievements');
+      }
+    },
     async saveStatus(eventId, status) {
       await call(`events?id=eq.${encodeURIComponent(eventId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ qualifying_status: status }) }, 'save qualifying status');
     },
