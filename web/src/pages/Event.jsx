@@ -177,6 +177,7 @@ function Standings({ event, built, name, country, teamById, meId, relay }) {
   const teamOf = (pid) => teamById.get(event.pilots.find((p) => p.id === pid)?.team);
   return (
     <>
+      {event.format !== 'time_trial' && <p className="dim small">Equal points: the better finish in the last heat wins (motocross rule).</p>}
       {podium.length === 3 && (
         <div className="podium" style={{ margin: '10px auto 30px' }}>
           {[1, 0, 2].map((i) => (

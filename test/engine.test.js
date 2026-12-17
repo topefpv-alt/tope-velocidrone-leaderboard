@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildEvent, bumpUpLayout, snake, validateHeatResult, computeRatings, heatsFromEvents } from '../engine/index.js';
+import { buildEvent, bumpUpLayout, snake, validateHeatResult, computeRatings, heatsFromEvents, rankByHeats } from '../engine/index.js';
 
 const pilots = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Pilot ${i + 1}`, seedTime: 30 + i, team: i % 2 ? 'red' : 'blue' }));
 
@@ -275,4 +275,17 @@ test('new achievements: sweeps, flawless, pole, streak, comeback, time trials, r
   assert.ok(has('p2', 'explorer') && has('p2', 'grinder') && has('p2', 'top3'));
   assert.equal(bestGain([{ at: day(0), rating: 1520 }, { at: day(10), rating: 1610 }, { at: day(50), rating: 1650 }], 30 * 864e5), 110);
   assert.equal(bestGain([{ at: day(0), rating: 1550 }, { at: day(40), rating: 1640 }], 30 * 864e5), 90);
+});
+
+test('motocross rule: equal points go to the better finish in the last heat', () => {
+  const heats = [{ id: 'h1' }, { id: 'h2' }];
+  const res = (h1, h2) => ({ h1: { entries: h1.map((p, i) => ({ pilotId: p, position: i + 1 })) }, h2: { entries: h2.map((p, i) => ({ pilotId: p, position: i + 1 })) } });
+  // a wins h1, b wins h2: both 10 + 7 = 17 points; b won the last heat.
+  const r = rankByHeats(['a', 'b', 'c'], heats, res(['a', 'b', 'c'], ['b', 'a', 'c']), [10, 7, 5]);
+  assert.deepEqual(r.map((x) => x.pilotId), ['b', 'a', 'c']);
+  // Never met: the better finish in each one's own last heat (b won its last heat, a was 2nd).
+  const four = [{ id: 'h1' }, { id: 'h2' }, { id: 'h3' }, { id: 'h4' }];
+  const e = (...ids) => ({ entries: ids.map((p, i) => ({ pilotId: p, position: i + 1 })) });
+  const r2 = rankByHeats(['a', 'b', 'x', 'y'], four, { h1: e('a', 'x'), h2: e('y', 'b'), h3: e('x', 'a'), h4: e('b', 'y') }, [10, 7]);
+  assert.ok(r2.findIndex((x) => x.pilotId === 'b') < r2.findIndex((x) => x.pilotId === 'a'), 'b (won its last heat) ahead of a (2nd in its last heat)');
 });

@@ -65,25 +65,46 @@ function heatStatus(heat, results) {
 
 /**
  * Rank pilots by their results across a set of heats.
- * Order: points, then wins, then best position, then best time, then seed.
+ * Order: points; on equal points the motocross rule: the better finish in the last heat
+ * both raced (or, if they never met, in each one's own last heat, then the one before);
+ * then wins, best position, best time, seed.
  */
 export function rankByHeats(pilotIds, heats, results, table, seedIndex = new Map()) {
   const stats = new Map(pilotIds.map((id) => [id, { pilotId: id, points: 0, wins: 0, best: Infinity, bestTime: Infinity, heats: 0 }]));
-  for (const h of heats) {
+  const finish = new Map(pilotIds.map((id) => [id, new Map()])); // pilot -> heat index -> position (DNF = Infinity)
+  // Heats in the order they were raced: by result time when known, else as listed.
+  const order = heats.map((h, i) => ({ h, i, at: Date.parse(results[h.id]?.completedAt) }))
+    .sort((a, b) => (Number.isFinite(a.at) && Number.isFinite(b.at) ? a.at - b.at : a.i - b.i));
+  order.forEach(({ h }, idx) => {
     for (const e of results[h.id]?.entries || []) {
       const s = stats.get(e.pilotId);
       if (!s) continue;
       s.points += pointsFor(table, e.position, e.dnf);
       s.heats++;
+      finish.get(e.pilotId).set(idx, e.dnf ? Infinity : e.position);
       if (!e.dnf) {
         if (e.position === 1) s.wins++;
         s.best = Math.min(s.best, e.position);
         if (Number.isFinite(e.time)) s.bestTime = Math.min(s.bestTime, e.time);
       }
     }
-  }
+  });
+  const motocross = (a, b) => {
+    const fa = finish.get(a.pilotId), fb = finish.get(b.pilotId);
+    for (let idx = order.length - 1; idx >= 0; idx--) {
+      if (fa.has(idx) && fb.has(idx) && fa.get(idx) !== fb.get(idx)) return fa.get(idx) - fb.get(idx);
+      if (fa.has(idx) && fb.has(idx)) break;
+    }
+    // Not in the same heat: compare each one's own last heat, then the one before, and so on.
+    const la = [...fa.values()], lb = [...fb.values()];
+    for (let k = 1; k <= Math.min(la.length, lb.length); k++) {
+      const d = la[la.length - k] - lb[lb.length - k];
+      if (d) return d;
+    }
+    return 0;
+  };
   return [...stats.values()].sort((a, b) =>
-    b.points - a.points || b.wins - a.wins || a.best - b.best || a.bestTime - b.bestTime ||
+    b.points - a.points || (a.points > 0 ? motocross(a, b) : 0) || b.wins - a.wins || a.best - b.best || a.bestTime - b.bestTime ||
     (seedIndex.get(a.pilotId) ?? 1e9) - (seedIndex.get(b.pilotId) ?? 1e9));
 }
 
