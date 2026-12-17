@@ -29,8 +29,8 @@ export const PILOT_BADGES = [
   { id: 'r1800', icon: '☄️', name: '1800 club', desc: 'Reached an 1800 rating', test: (s) => s.peak >= 1800 },
   { id: 'r1900', icon: '🌋', name: '1900 club', desc: 'Reached a 1900 rating', test: (s) => s.peak >= 1900 },
   { id: 'r2000', icon: '🐐', name: '2000 club', desc: 'Reached a 2000 rating', test: (s) => s.peak >= 2000 },
-  { id: 'record', icon: '🏁', name: 'FRL Record Holder', desc: 'Fastest FRL pilot on one of the FRL leaderboard tracks', test: (s) => s.trackRecords >= 1, live: true },
-  { id: 'top3', icon: '🎯', name: 'FRL Top 3', desc: 'Top 3 FRL pilots on one of the FRL leaderboard tracks', test: (s) => s.bestTrackRank != null && s.bestTrackRank <= 3, live: true },
+  { id: 'record', icon: '🏁', name: 'FRL Record Holder', desc: 'Fastest FRL pilot on one of the FRL leaderboard tracks (once its time trial has ended)', test: (s) => s.trackRecords >= 1, live: true },
+  { id: 'top3', icon: '🎯', name: 'FRL Top 3', desc: 'Top 3 FRL pilots on one of the FRL leaderboard tracks (once its time trial has ended)', test: (s) => s.bestTrackRank != null && s.bestTrackRank <= 3, live: true },
   { id: 'vdrecord', icon: '🌍', name: 'Record Holder', desc: 'Fastest of all VelociDrone pilots on an official track (FRL leaderboard tracks)', test: (s) => s.vdRecords >= 1, live: true },
   { id: 'vdtop10', icon: '🔟', name: 'Top 10', desc: 'Top 10 of all VelociDrone pilots on an official track (FRL leaderboard tracks)', test: (s) => s.bestVdRank != null && s.bestVdRank <= 10, live: true },
   { id: 'explorer', icon: '🧭', name: 'Explorer', desc: 'A time on every league track (2+ tracks)', test: (s) => s.leagueTracks >= 2 && s.tracksFlown >= s.leagueTracks, live: true },
@@ -196,14 +196,42 @@ export function bestGain(history, span, start = 1500) {
 }
 
 /** Add VelociDrone leaderboard facts (records held, best rank) for pilots matched by name. */
-export function addLeaderboardStats(stats, vdPilots, nameOf, { trackCount = 0, history = [] } = {}) {
+/**
+ * FRL leaderboard badges on a track that has a time trial wait until that time trial ends,
+ * so nobody holds "FRL Record Holder" just for flying first. Returns trackId -> { locked, from }:
+ * locked while any time trial on the track is still running; otherwise badges count from the end.
+ */
+export function timeTrialGates(events, now = Date.now()) {
+  const gates = new Map();
+  for (const ev of events || []) {
+    if (ev.format !== 'time_trial' || ev.status === 'draft' || ev.status === 'cancelled' || ev.trackId == null) continue;
+    const closes = ev.settings?.qualifying?.closesAt;
+    const ended = closes ? Date.parse(closes) <= now : ev.status === 'finished';
+    const g = gates.get(String(ev.trackId)) || { locked: false, from: null };
+    if (!ended) g.locked = true;
+    else {
+      const end = new Date(closes || eventEnd(ev)).toISOString();
+      if (!g.from || end > g.from) g.from = end;
+    }
+    gates.set(String(ev.trackId), g);
+  }
+  return gates;
+}
+
+export function addLeaderboardStats(stats, vdPilots, nameOf, { trackCount = 0, history = [], gates = new Map() } = {}) {
   for (const s of stats.values()) s.leagueTracks = trackCount;
   const byName = new Map((vdPilots || []).map((p) => [p.name.toLowerCase(), p]));
   for (const [k, s] of stats) {
     const vd = byName.get(String(nameOf(k) || '').toLowerCase());
     if (!vd) continue;
-    s.trackRecords = vd.wins || 0;
-    s.bestTrackRank = Math.min(...vd.tracks.map((t) => t.rank));
+    // FRL places only count on tracks whose time trial (if any) has ended; dated from that end.
+    const gate = (t) => gates.get(String(t.trackId));
+    const ranked = vd.tracks.filter((t) => !gate(t)?.locked).map((t) => {
+      const from = gate(t)?.from;
+      return from && (!t.setAt || t.setAt < from) ? { ...t, setAt: from } : t;
+    });
+    s.trackRecords = ranked.filter((t) => t.rank === 1).length;
+    s.bestTrackRank = ranked.length ? Math.min(...ranked.map((t) => t.rank)) : null;
     s.tracksFlown = vd.tracks.length;
     const official = vd.tracks.filter((t) => t.official !== false && t.vdRank != null);
     s.vdRecords = official.filter((t) => t.vdRank === 1).length;
@@ -214,8 +242,8 @@ export function addLeaderboardStats(stats, vdPilots, nameOf, { trackCount = 0, h
     const setAt = (list) => list.map((t) => t.setAt).filter(Boolean).sort();
     s.dates = {
       ...(s.dates || {}),
-      record: setAt(vd.tracks.filter((t) => t.rank === 1))[0] ?? null,
-      top3: setAt(vd.tracks.filter((t) => t.rank <= 3))[0] ?? null,
+      record: setAt(ranked.filter((t) => t.rank === 1))[0] ?? null,
+      top3: setAt(ranked.filter((t) => t.rank <= 3))[0] ?? null,
       vdrecord: setAt(official.filter((t) => t.vdRank === 1))[0] ?? null,
       vdtop10: setAt(official.filter((t) => t.vdRank <= 10))[0] ?? null,
       explorer: setAt(vd.tracks).pop() ?? null,
@@ -224,7 +252,7 @@ export function addLeaderboardStats(stats, vdPilots, nameOf, { trackCount = 0, h
     // One badge per league track a pilot holds the FRL record on, and per official track
     // where they are the fastest of everyone on VelociDrone.
     s.trackBadges = [
-      ...vd.tracks.filter((t) => t.rank === 1).map((t) => ({ id: `track:${t.trackId}`, icon: '🏁', name: `FRL Record Holder: ${t.trackName}`, desc: `Fastest FRL pilot on ${t.trackName}`, at: t.setAt ?? null, live: true })),
+      ...ranked.filter((t) => t.rank === 1).map((t) => ({ id: `track:${t.trackId}`, icon: '🏁', name: `FRL Record Holder: ${t.trackName}`, desc: `Fastest FRL pilot on ${t.trackName}`, at: t.setAt ?? null, live: true })),
       ...vd.tracks.filter((t) => t.vdRank === 1 && t.official !== false).map((t) => ({ id: `world:${t.trackId}`, icon: '🌍', name: `Record Holder: ${t.trackName}`, desc: `VelociDrone track record on ${t.trackName}: fastest of all pilots`, at: t.setAt ?? null, live: true })),
     ];
   }

@@ -3,7 +3,7 @@
 import { buildEvent, isRelay } from './formats.js';
 import { computeRatings, START_RATING, TIME_TRIAL_WEIGHT, RELAY_PILOT_WEIGHT } from './ratings.js';
 import { teamRatings } from './teams.js';
-import { pilotStats, addLeaderboardStats, badgesFor, eventEnd, PILOT_BADGES, TEAM_BADGES } from './achievements.js';
+import { pilotStats, addLeaderboardStats, badgesFor, eventEnd, timeTrialGates, PILOT_BADGES, TEAM_BADGES } from './achievements.js';
 
 // DB row <-> engine event
 export function fromRow(r) {
@@ -113,7 +113,7 @@ export function makeLeague(rawEvents, profiles, teams, vdPilots = [], site = {},
   addLeaderboardStats(stats, vdPilots, (k) => {
     const p = profileById.get(k.slice(2));
     return p ? p.velocidrone_name || p.display_name : names.get(k)?.name;
-  }, site);
+  }, { ...site, gates: timeTrialGates(events, site.now ? Date.parse(site.now) : Date.now()) });
   const pilotBadgesNow = (k) => badgesFor(PILOT_BADGES, stats.get(k) || {});
   const raceWins = (k) => stats.get(k)?.raceWins || 0;
   const teamStats = new Map(teamTable.map((t) => [t.teamId, {

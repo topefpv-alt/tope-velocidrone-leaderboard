@@ -83,3 +83,14 @@ test('syncAchievements logs new badges and closes ones no longer held', async ()
   assert.ok(champ && champ.event_id === 'a' && champ.earned_at.startsWith('2026-12-02'));
   assert.equal(await syncAchievements({ db: { ...db, openAchievements: async () => null }, now: day(5) }), null, 'no table: skipped');
 });
+
+test('FRL leaderboard badges on a time trial track wait until the time trial ends', () => {
+  const tt = (closesAt) => ({ id: 'tt', name: 'Xmas TT', format: 'time_trial', status: 'open', trackId: 41914, startsAt: day(0), pilots: entries(), settings: { qualifying: { sync: true, opensAt: day(0), closesAt } }, results: {} });
+  const vd = [{ name: 'VD1', wins: 1, tracks: [{ trackId: 41914, trackName: 'Xmas', official: false, rank: 1, vdRank: 1, setAt: day(1) }, { trackId: 7, trackName: 'Split-S', official: true, rank: 4, vdRank: 50, setAt: day(1) }] }];
+  const ids = (L) => L.pilotBadges('p:u1').map((b) => b.id);
+  const running = makeLeague([tt(day(30))], profiles, teams, vd, { trackCount: 2, now: day(5) });
+  assert.ok(!ids(running).includes('record') && !ids(running).includes('top3') && !ids(running).includes('track:41914'), 'held back while it runs');
+  const over = makeLeague([tt(day(3))], profiles, teams, vd, { trackCount: 2, now: day(5) });
+  assert.ok(ids(over).includes('record') && ids(over).includes('track:41914'));
+  assert.equal(over.pilotBadges('p:u1').find((b) => b.id === 'record').at, day(3), 'dated from the end of the time trial');
+});

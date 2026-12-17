@@ -252,7 +252,7 @@ export async function syncAchievements({ db, pilots, meta, history, now, log = (
   const open = await db.openAchievements();
   if (open === null) { log('Achievement log table missing: run supabase/schema.sql to keep badge history.'); return null; }
   const { events, profiles, teams } = await db.leagueData();
-  const L = makeLeague(events.map(fromRow), profiles, teams, pilots || [], { trackCount: meta?.tracks?.length || 0, history: history || [], log: null });
+  const L = makeLeague(events.map(fromRow), profiles, teams, pilots || [], { trackCount: meta?.tracks?.length || 0, history: history || [], log: null, now });
   const want = currentAchievements(L);
   const key = (r) => `${r.subject_type}|${r.subject_id}|${r.badge_id}`;
   const have = new Map(open.map((r) => [key(r), r]));
