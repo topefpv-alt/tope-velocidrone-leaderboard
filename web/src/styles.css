@@ -383,8 +383,10 @@ tr.me-row td:first-child, .bracket-row.me-row, .heat-line.me-row { box-shadow: i
 
 /* Achievement dates and history */
 .ach small.ach-date { color: var(--cyan); opacity: .85; margin-top: 2px; }
-.badge.ach { background: rgba(255, 46, 136, .14); color: var(--pink); }
+.badge.newbadge { background: rgba(255, 46, 136, .14); color: var(--pink); }
 .badge-history li { grid-template-columns: 34px 1fr auto; }
 .badge-history .ach-icon { font-size: 20px; text-align: center; filter: drop-shadow(0 0 6px rgba(255, 46, 136, .45)); }
 .badge-history li.lost { opacity: .6; }
 .badge-history li.lost .ach-icon { filter: grayscale(1); }
+.feed li > span:first-child { min-width: 0; }
+.feed li > span:first-child .badge { letter-spacing: .08em; max-width: 100%; }

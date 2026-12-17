@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Flag, Rel } from './ui.jsx';
 import { formatDelta, formatTime, slugOf } from '../leaderboard-utils.js';
 
-const LEAGUE = { badge: ['New badge', 'ach'], race_win: ['Race win', 'record'], tt_win: ['Time trial win', 'record'], team_win: ['Team win', 'record'] };
+const LEAGUE = { badge: ['Badge', 'newbadge'], race_win: ['Win', 'record'], tt_win: ['TT win', 'record'], team_win: ['Team win', 'record'] };
 
 /** League news (race and time trial wins, badges) and leaderboard news (PBs, records) together, newest first. */
 export function mergeFeed(history, leagueFeed) {
