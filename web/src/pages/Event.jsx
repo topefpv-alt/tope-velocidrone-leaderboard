@@ -94,6 +94,13 @@ export default function EventPage() {
               <li><b>{schedule.length ? `${leagueClock(schedule[0].start)}–${schedule.some((x) => !x.done) ? '~' : ''}${leagueClock(schedule[schedule.length - 1].end)}` : leagueClock(heatsStartAt(event))}</b>Heats{event.status === 'finished' ? ' (finished)' : ''}</li>
             </ol>
           )}
+          {event.settings?.qualifying?.sync && !event.trackId && event.status !== 'finished' && (
+            <div className="error small" style={{ marginTop: 10 }}>
+              <b>Track TBA.</b> {event.format === 'time_trial' ? 'Time trial' : 'Qualifying'} times can't be read until a race manager picks the track.
+              {Date.now() >= Date.parse(event.settings.qualifying.opensAt) ? ' The window is already open: laps flown in it still count once the track is set.' : ` Pick it before ${dateTime(event.settings.qualifying.opensAt)} (Latvian time).`}
+              {auth.raceManager && <> <Link className="link" to={`/admin/events/${event.id}`}>Pick the track →</Link></>}
+            </div>
+          )}
           <QualifyingBanner event={event} />
           {customTrack && <CustomTrackHowTo name={event.trackName} id={event.trackId} />}
         </div>

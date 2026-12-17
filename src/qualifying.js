@@ -93,7 +93,7 @@ export async function runQualifying({ db, source, config, now, rowsByTrack = new
     const state = qualifyingState(ev, now);
     if (state !== 'open' && state !== 'closing') continue;
     const trackId = Number(ev.trackId);
-    if (!Number.isInteger(trackId) || trackId <= 0) { log(`Qualifying "${ev.name}": the race has no VelociDrone track id.`); continue; }
+    if (!Number.isInteger(trackId) || trackId <= 0) { log(`! Qualifying "${ev.name}" is open but the track is TBA: no times read until a race manager picks the track.`); continue; }
     let rows = rowsByTrack.get(trackId);
     if (!rows) {
       if (extra >= MAX_EXTRA_TRACKS) { log(`Qualifying "${ev.name}": too many extra tracks this run, next time.`); continue; }

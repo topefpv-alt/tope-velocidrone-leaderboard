@@ -155,7 +155,7 @@ function Races() {
           <tbody>
             {[...(list.data || [])].reverse().map((e) => (
               <tr key={e.id}>
-                <td><Link to={`/admin/events/${e.id}`} className="link">{e.name}</Link></td>
+                <td><Link to={`/admin/events/${e.id}`} className="link">{e.name}</Link>{e.settings?.qualifying?.sync && !e.trackId && e.status !== 'finished' && <span className="badge draft" style={{ marginLeft: 8 }} title="Qualifying is set up but the track is TBA: no times are read until it is picked.">Track TBA</span>}</td>
                 <td className="muted">{FORMATS[e.format]?.label}{e.teamEvent ? ' · teams' : ''}</td>
                 <td><StatusBadge status={e.status} /></td>
                 <td className="hide-sm dim">{dateTime(e.startsAt)}</td>

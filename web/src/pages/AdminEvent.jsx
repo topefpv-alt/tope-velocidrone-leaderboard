@@ -121,7 +121,8 @@ export default function AdminEvent() {
     else if (track?.official === false) numeric.trackOfficial = false;
     let qualifyingStatus;
     if (form.q.sync) {
-      if (!form.trackId) return setError(form.trackTba ? 'The track is TBA: pick the track before turning on qualifying / time trial reading, or leave it off until the track is announced.' : 'Pick the track for qualifying.');
+      // With the track TBA the window can be set up now: times are read once the track is picked.
+      if (!form.trackId && !form.trackTba) return setError('Pick the track for qualifying, or choose TBA if it is announced later.');
       const what = form.format === 'time_trial' ? 'The time trial' : 'Qualifying';
       const win = qualifyingWindow(form);
       if (win.error) return setError(win.error);
