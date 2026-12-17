@@ -9,7 +9,7 @@ import { TrackIdHelp } from '../components/TrackIdHelp.jsx';
 // VelociDrone race modes: the leaderboard keeps one best time per pilot for each.
 const MODES = [[6, '3 laps'], [3, '1 lap'], [10, 'Weekly time trial (3 laps)']];
 const modeLabel = (m) => (MODES.find(([v]) => v === Number(m)) || [0, `mode ${m}`])[1];
-const EMPTY = { track_id: '', name: '', official: true, race_mode: 6, quad_class: '' };
+const EMPTY = { track_id: '', name: '', official: true, race_mode: 6, quad_class: '', min_pilots: 0 };
 
 /** Admin → Leaderboard tracks. Race managers add and edit; only admins remove (and restore). */
 export default function AdminTracks() {
@@ -52,11 +52,11 @@ export default function AdminTracks() {
               <tr key={t.track_id}><td colSpan={5}>
                 <TrackForm initial={{ ...t, quad_class: t.quad_class || '' }} classes={classes} classLabel={classLabel} officialList={officialList} editing
                   onCancel={() => setEditing(null)}
-                  onSave={(v) => run(api.updateLeaderboardTrack(t.track_id, { name: v.name, official: v.official, race_mode: v.race_mode, quad_class: v.quad_class }), `${v.name} saved.`)} />
+                  onSave={(v) => run(api.updateLeaderboardTrack(t.track_id, { name: v.name, official: v.official, race_mode: v.race_mode, quad_class: v.quad_class, ...(t.min_pilots !== undefined || v.min_pilots ? { min_pilots: v.min_pilots ?? 0 } : {}) }), `${v.name} saved.`)} />
               </td></tr>
             ) : (
               <tr key={t.track_id}>
-                <td><Link className="link" to={`/tracks/${t.track_id}`}><b>{t.name}</b></Link> <span className="dim small">#{t.track_id}</span></td>
+                <td><Link className="link" to={`/tracks/${t.track_id}`}><b>{t.name}</b></Link> <span className="dim small">#{t.track_id}</span>{t.min_pilots > 0 && <div className="dim small">Badges once {t.min_pilots} FRL pilots have a time</div>}</td>
                 <td>{t.official ? 'Official' : 'Custom'}</td>
                 <td>{modeLabel(t.race_mode)}</td>
                 <td>{t.quad_class ? classLabel(t.quad_class) : 'Open (all quads)'}</td>
@@ -121,7 +121,7 @@ function TrackForm({ initial, classes, classLabel = String, officialList, editin
     if (!String(v.name).trim()) return setError('Give the track a name.');
     setBusy(true);
     try {
-      await onSave({ track_id: id, name: String(v.name).trim().slice(0, 80), official: !!v.official, race_mode: Number(v.race_mode), quad_class: v.quad_class || null });
+      await onSave({ track_id: id, name: String(v.name).trim().slice(0, 80), official: !!v.official, race_mode: Number(v.race_mode), quad_class: v.quad_class || null, ...(Number(v.min_pilots) > 0 ? { min_pilots: Math.min(1000, Number(v.min_pilots)) } : {}) });
       if (!editing) { setV(EMPTY); setFind(''); }
     } catch (err) { setError(err); } finally { setBusy(false); }
   };
@@ -157,6 +157,10 @@ function TrackForm({ initial, classes, classLabel = String, officialList, editin
             {classOptions.map((c) => <option key={c} value={c}>{classLabel(c)} only</option>)}
           </select>
           {!classes.length && <span className="hint">VelociDrone's class list appears here after the next leaderboard update.</span>}
+        </label>
+        <label className="field">Badges need at least
+          <input type="number" min={0} max={1000} value={v.min_pilots ?? 0} onChange={(e) => set('min_pilots', e.target.value.replace(/[^0-9]/g, ''))} />
+          <span className="hint">FRL pilots with a time before FRL Record Holder / FRL Top 3 count on this track. 0 = right away. Tracks with a time trial wait for it to end anyway.</span>
         </label>
       </div>
       <TrackIdHelp />

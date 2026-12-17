@@ -51,7 +51,11 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   if (raceDb?.leaderboardTracks) {
     try {
       const rows = await raceDb.leaderboardTracks();
-      if (rows?.some((r) => !r.removed_at)) trackList = rows.filter((r) => !r.removed_at).map(fromDbTrack);
+      if (rows?.some((r) => !r.removed_at)) {
+        // Before the min_pilots column exists, the config file's value still applies.
+        const fromConfig = (t) => config.tracks.find((c) => Number(c.id) === t.id || normName(c.name) === normName(t.name))?.minPilots ?? 0;
+        trackList = rows.filter((r) => !r.removed_at).map(fromDbTrack).map((t) => (t.minPilots == null ? { ...t, minPilots: fromConfig(t) } : t));
+      }
       else if (rows && !rows.length) seed = true;
       else if (rows) log('Every leaderboard track is removed: using config/tracks.json until an admin restores one.');
     } catch (e) { log(`! Leaderboard tracks: ${e.message}. Using config/tracks.json.`); }
@@ -97,6 +101,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
     const track = {
       id: t.id, name: info.name || t.name || `Track ${t.id}`, scenery: info.scenery || t.scenery || null,
       ...(t.raceMode ? { raceMode: t.raceMode } : {}), ...(t.official != null ? { official: t.official } : {}),
+      ...(t.minPilots ? { minPilots: Number(t.minPilots) } : {}),
       ...(t.classModelId ? { classModelId: t.classModelId, quadClass: classLabel(t.quadClass, models) } : {}),
     };
     // Same track, other options (laps, class, custom flag): a different leaderboard, so start a new baseline.
@@ -226,6 +231,7 @@ export const RACE_MODES = { 3: '1 lap', 6: '3 laps', 10: 'Weekly time trial' };
 
 const fromDbTrack = (r) => ({
   id: Number(r.track_id), name: r.name, official: r.official, raceMode: r.race_mode,
+  ...(r.min_pilots !== undefined ? { minPilots: Number(r.min_pilots) || 0 } : {}),
   ...(r.quad_class ? { quadClass: r.quad_class } : {}),
 });
 const toDbTrack = (t, i) => ({
@@ -249,7 +255,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 
 /** Compare the badges held now with the stored log: add new ones, mark lost ones. */
 // Badge rules that were corrected: rows created before this time that no longer qualify are removed.
-const RULE_FIXED = { topteam: '2026-12-17T00:40:00Z' };
+// Keys ending in * match every badge id with that start.
+const RULE_FIXED = { topteam: '2026-12-17T00:40:00Z', record: '2026-12-17T01:45:00Z', top3: '2026-12-17T01:45:00Z', 'track:*': '2026-12-17T01:45:00Z' };
+const ruleFixedAt = (badgeId) => {
+  for (const [k, at] of Object.entries(RULE_FIXED)) if (k.endsWith('*') ? String(badgeId).startsWith(k.slice(0, -1)) : k === badgeId) return at;
+  return null;
+};
 
 export async function syncAchievements({ db, pilots, meta, history, now, log = () => {} }) {
   const open = await db.openAchievements();
@@ -264,7 +275,7 @@ export async function syncAchievements({ db, pilots, meta, history, now, log = (
   const gone = open.filter((r) => !wanted.has(key(r)));
   // A badge given under a rule that was later corrected was never really earned: remove it
   // rather than keep it in the history as "held until".
-  const wrong = gone.filter((r) => RULE_FIXED[r.badge_id] && String(r.created_at || '') < RULE_FIXED[r.badge_id]).map((r) => r.id);
+  const wrong = gone.filter((r) => ruleFixedAt(r.badge_id) && String(r.created_at || '') < ruleFixedAt(r.badge_id)).map((r) => r.id);
   const lost = gone.map((r) => r.id).filter((id) => !wrong.includes(id));
   if (added.length) await db.addAchievements(added);
   if (lost.length) await db.loseAchievements(lost, now);

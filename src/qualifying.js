@@ -228,7 +228,8 @@ export function supabaseRaceDb(url, key, fetchImpl = fetch) {
     },
     /** Remove closed rows of a badge logged before a rule fix (they were never really earned). */
     async deleteClosedBefore(badgeId, before) {
-      await call(`achievement_log?badge_id=eq.${encodeURIComponent(badgeId)}&created_at=lt.${encodeURIComponent(before)}&lost_at=not.is.null`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }, 'delete achievements');
+      const match = badgeId.endsWith('*') ? `like.${encodeURIComponent(badgeId)}` : `eq.${encodeURIComponent(badgeId)}`;
+      await call(`achievement_log?badge_id=${match}&created_at=lt.${encodeURIComponent(before)}&lost_at=not.is.null`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }, 'delete achievements');
     },
     async deleteAchievements(ids) {
       for (let i = 0; i < ids.length; i += 100) {

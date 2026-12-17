@@ -68,7 +68,7 @@ test('unbeaten: a team that wins every heat of a round robin relay', () => {
 test('syncAchievements logs new badges and closes ones no longer held', async () => {
   const rowsOf = (ev) => ({ id: ev.id, name: ev.name, format: ev.format, status: ev.status, starts_at: ev.startsAt, settings: ev.settings, results: ev.results, team_event: false,
     event_pilots: ev.pilots.map((p, i) => ({ id: p.id, profile_id: p.profileId, name: p.name, seed_time: p.seedTime, created_at: `0${i}` })) });
-  const stored = [{ id: 99, subject_type: 'pilot', subject_id: 'u3', badge_id: 'record', earned_at: day(0), lost_at: null }];
+  const stored = [{ id: 99, subject_type: 'pilot', subject_id: 'u3', badge_id: 'explorer', earned_at: day(0), lost_at: null }];
   const added = [], lost = [];
   const db = {
     openAchievements: async () => stored,
@@ -118,4 +118,24 @@ test('a badge given under an old rule is removed, not kept as history; tied team
   assert.deepEqual(calls.deleted, [5]);
   assert.deepEqual(calls.lost, []);
   assert.equal(res.removed, 1);
+});
+
+test('FRL leaderboard badges on a track wait for its minimum number of pilots', () => {
+  const vd = (entries) => [{ name: 'VD1', wins: 1, tracks: [{ trackId: 7, trackName: 'Split-S', official: true, rank: 1, vdRank: 400, entries, minPilots: 7, setAt: day(1) }] }];
+  const ids = (L) => L.pilotBadges('p:u1').map((b) => b.id);
+  const few = makeLeague([], profiles, teams, vd(5), { trackCount: 1 });
+  assert.ok(!ids(few).includes('record') && !ids(few).includes('top3') && !ids(few).includes('track:7'));
+  const enough = makeLeague([], profiles, teams, vd(7), { trackCount: 1 });
+  assert.ok(ids(enough).includes('record') && ids(enough).includes('track:7'));
+  assert.equal(enough.pilotBadges('p:u1').find((b) => b.id === 'record').at, null, 'dated when first logged');
+});
+
+test('FRL record badges logged before the minimum-pilots rule are removed', async () => {
+  const stored = [{ id: 7, subject_type: 'pilot', subject_id: 'u2', badge_id: 'track:41234', created_at: '2026-12-17T00:20:46Z' }, { id: 8, subject_type: 'pilot', subject_id: 'u2', badge_id: 'top3', created_at: '2026-12-17T00:20:46Z' }];
+  const deleted = [], closed = [];
+  const db = { openAchievements: async () => stored, leagueData: async () => ({ events: [], profiles, teams }), addAchievements: async () => {},
+    loseAchievements: async () => {}, deleteAchievements: async (ids) => deleted.push(...ids), deleteClosedBefore: async (b) => closed.push(b) };
+  await syncAchievements({ db, pilots: [], meta: { tracks: [] }, history: [], now: '2026-12-17T01:50:00Z' });
+  assert.deepEqual(deleted.sort(), [7, 8]);
+  assert.ok(closed.includes('track:*') && closed.includes('record'));
 });

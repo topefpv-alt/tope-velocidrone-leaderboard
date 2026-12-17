@@ -549,6 +549,9 @@ create table if not exists public.leaderboard_tracks (
   updated_at timestamptz not null default now()
 );
 
+-- FRL leaderboard badges (record, top 3) on a track count only once this many FRL pilots have a time on it.
+alter table public.leaderboard_tracks add column if not exists min_pilots integer not null default 0 check (min_pilots between 0 and 1000);
+
 create or replace function public.guard_leaderboard_track() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin

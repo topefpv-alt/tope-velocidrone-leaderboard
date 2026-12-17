@@ -29,8 +29,8 @@ export const PILOT_BADGES = [
   { id: 'r1800', icon: '☄️', name: '1800 club', desc: 'Reached an 1800 rating', test: (s) => s.peak >= 1800 },
   { id: 'r1900', icon: '🌋', name: '1900 club', desc: 'Reached a 1900 rating', test: (s) => s.peak >= 1900 },
   { id: 'r2000', icon: '🐐', name: '2000 club', desc: 'Reached a 2000 rating', test: (s) => s.peak >= 2000 },
-  { id: 'record', icon: '🏁', name: 'FRL Record Holder', desc: 'Fastest FRL pilot on one of the FRL leaderboard tracks (once its time trial has ended)', test: (s) => s.trackRecords >= 1, live: true },
-  { id: 'top3', icon: '🎯', name: 'FRL Top 3', desc: 'Top 3 FRL pilots on one of the FRL leaderboard tracks (once its time trial has ended)', test: (s) => s.bestTrackRank != null && s.bestTrackRank <= 3, live: true },
+  { id: 'record', icon: '🏁', name: 'FRL Record Holder', desc: 'Fastest FRL pilot on one of the FRL leaderboard tracks (once its time trial has ended, or enough pilots have flown it)', test: (s) => s.trackRecords >= 1, live: true },
+  { id: 'top3', icon: '🎯', name: 'FRL Top 3', desc: 'Top 3 FRL pilots on one of the FRL leaderboard tracks (once its time trial has ended, or enough pilots have flown it)', test: (s) => s.bestTrackRank != null && s.bestTrackRank <= 3, live: true },
   { id: 'vdrecord', icon: '🌍', name: 'Record Holder', desc: 'Fastest of all VelociDrone pilots on an official track (FRL leaderboard tracks)', test: (s) => s.vdRecords >= 1, live: true },
   { id: 'vdtop10', icon: '🔟', name: 'Top 10', desc: 'Top 10 of all VelociDrone pilots on an official track (FRL leaderboard tracks)', test: (s) => s.bestVdRank != null && s.bestVdRank <= 10, live: true },
   { id: 'explorer', icon: '🧭', name: 'Explorer', desc: 'A time on every league track (2+ tracks)', test: (s) => s.leagueTracks >= 2 && s.tracksFlown >= s.leagueTracks, live: true },
@@ -226,8 +226,11 @@ export function addLeaderboardStats(stats, vdPilots, nameOf, { trackCount = 0, h
     if (!vd) continue;
     // FRL places only count on tracks whose time trial (if any) has ended; dated from that end.
     const gate = (t) => gates.get(String(t.trackId));
-    const ranked = vd.tracks.filter((t) => !gate(t)?.locked).map((t) => {
+    // Tracks with a minimum field size count once that many FRL pilots have flown them;
+    // the badge is then dated when it is first logged, not by the (older) lap.
+    const ranked = vd.tracks.filter((t) => !gate(t)?.locked && !(t.minPilots > 0 && (t.entries ?? 0) < t.minPilots)).map((t) => {
       const from = gate(t)?.from;
+      if (t.minPilots > 0) return { ...t, setAt: null };
       return from && (!t.setAt || t.setAt < from) ? { ...t, setAt: from } : t;
     });
     s.trackRecords = ranked.filter((t) => t.rank === 1).length;
