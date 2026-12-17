@@ -14,7 +14,7 @@ export function EventCard({ e, league }) {
     <Link to={`/events/${e.id}`} className={`card hover event-card ${e.status === 'live' ? 'glow' : ''}`}>
       <div className="row"><StatusBadge status={e.status} />{e.teamEvent && <span className="badge">Teams</span>}<span className="spacer" /><span className="date">{dateTime(e.startsAt)}</span></div>
       <div className="title">{e.name}</div>
-      <div className="muted small">{FORMATS[e.format]?.label}{e.trackName ? ` · ${e.trackName}` : ''}</div>
+      <div className="muted small">{FORMATS[e.format]?.label}{e.trackName ? ` · ${e.trackId ? e.trackName : 'Track TBA'}` : ''}</div>
       {e.description && <div className="muted">{e.description}</div>}
       {q && e.status !== 'finished' && <div className="small">Qualifying {leagueClock(Date.parse(q.opensAt))}–{leagueClock(Date.parse(q.closesAt))} · heats from {leagueClock(heatsStartAt(e))}</div>}
       <div className="foot-row">

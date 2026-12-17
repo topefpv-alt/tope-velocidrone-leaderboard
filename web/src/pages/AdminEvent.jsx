@@ -81,7 +81,7 @@ export default function AdminEvent() {
     const listed = (id) => data.data.tracks.some((t) => String(t.id) === String(id));
     setForm(e ? {
       ...e, settings: settingsFor(e), startsLocal: toLocal(e.startsAt), q: qForm,
-      trackOther: !!e.trackId && !listed(e.trackId), trackCustom: e.settings?.trackOfficial === false, relay: e.settings?.relay === true,
+      trackOther: !!e.trackId && !listed(e.trackId), trackTba: !e.trackId && e.trackName === 'TBA', trackCustom: e.settings?.trackOfficial === false, relay: e.settings?.relay === true,
     } : {
       relay: false,
       q: qForm, trackOther: false, trackCustom: true,
@@ -121,7 +121,7 @@ export default function AdminEvent() {
     else if (track?.official === false) numeric.trackOfficial = false;
     let qualifyingStatus;
     if (form.q.sync) {
-      if (!form.trackId) return setError('Pick the track for qualifying.');
+      if (!form.trackId) return setError(form.trackTba ? 'The track is TBA: pick the track before turning on qualifying / time trial reading, or leave it off until the track is announced.' : 'Pick the track for qualifying.');
       const what = form.format === 'time_trial' ? 'The time trial' : 'Qualifying';
       const win = qualifyingWindow(form);
       if (win.error) return setError(win.error);
@@ -133,7 +133,7 @@ export default function AdminEvent() {
     } else if (event?.settings?.qualifying) {
       qualifyingStatus = null;
     }
-    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: fromLeagueInput(form.startsLocal) || new Date().toISOString(), trackId: form.trackId ? Number(String(form.trackId).trim()) : null, trackName: track?.name || (form.trackOther ? (form.trackName || '').trim().slice(0, 80) || null : null), teamEvent: relay, settings: numeric, ...(qualifyingStatus !== undefined ? { qualifyingStatus } : {}) };
+    const payload = { id: isNew ? undefined : event.id, name: form.name.trim(), description: form.description, format: form.format, status: form.status, startsAt: fromLeagueInput(form.startsLocal) || new Date().toISOString(), trackId: form.trackId ? Number(String(form.trackId).trim()) : null, trackName: track?.name || (form.trackOther ? (form.trackName || '').trim().slice(0, 80) || null : form.trackTba ? 'TBA' : null), teamEvent: relay, settings: numeric, ...(qualifyingStatus !== undefined ? { qualifyingStatus } : {}) };
     try {
       if (!isNew && event.format !== form.format && Object.keys(event.results || {}).length && !confirm('Changing the format makes existing heat results meaningless. Continue?')) return;
       const savedEv = await api.saveEvent(payload);
@@ -173,9 +173,12 @@ export default function AdminEvent() {
             </select>
           </label>
           <label className="field">Track
-            <select value={form.trackOther ? 'other' : form.trackId || ''} onChange={(e) => (e.target.value === 'other'
-              ? setForm((f) => ({ ...f, trackOther: true, trackId: '', trackName: '' }))
-              : setForm((f) => ({ ...f, trackOther: false, trackId: e.target.value })))}>
+            <select value={form.trackOther ? 'other' : form.trackTba ? 'tba' : form.trackId || ''} onChange={(e) => (e.target.value === 'other'
+              ? setForm((f) => ({ ...f, trackOther: true, trackTba: false, trackId: '', trackName: '' }))
+              : e.target.value === 'tba'
+                ? setForm((f) => ({ ...f, trackOther: false, trackTba: true, trackId: '', trackName: 'TBA' }))
+                : setForm((f) => ({ ...f, trackOther: false, trackTba: false, trackId: e.target.value })))}>
+              <option value="tba">TBA (announced later)</option>
               <option value="">No track</option>
               {tracks.map((t) => <option key={t.id} value={t.id}>{t.name}{t.official === false ? ' (custom)' : ''}</option>)}
               <option value="other">Another track (by VelociDrone id)…</option>

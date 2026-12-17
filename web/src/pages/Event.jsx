@@ -80,7 +80,7 @@ export default function EventPage() {
           <h1>{event.name}</h1>
           <p className="lead">{event.description || fmt?.blurb}</p>
           <p className="dim small" style={{ marginTop: 8 }}>
-            {fmt?.label}{event.trackName ? ` · ${event.trackName}` : ''}
+            {fmt?.label}{event.trackName ? ` · ${event.trackId ? event.trackName : 'Track TBA'}` : ''}
             {event.format === 'bump_up' && ` · brackets of ${s.bracketSize}, top ${s.bumpCount} bump up, ${s.heatsPerBracket} heats each`}
             {event.format === 'single_elim' && ` · heats of ${s.heatSize}, top ${s.advanceCount} advance`}
             {event.format === 'points' && ` · ${s.rounds} rounds, heats of ${s.heatSize}`}
@@ -294,7 +294,7 @@ function Schedule({ event, built, schedule, name, meId, nextId, live, now }) {
               <tr className={qDone ? 'dim' : qOpen ? 'me-row' : ''}>
                 <td className="mono">{leagueClock(Date.parse(q.opensAt))}–{leagueClock(Date.parse(q.closesAt))}</td>
                 <td><b>Qualifying</b>{qOpen && <span className="badge live" style={{ marginLeft: 8 }}>Open</span>}</td>
-                <td className="muted">Fly {event.trackName || 'the race track'}: your best lap in the window is your seed</td>
+                <td className="muted">Fly {event.trackId ? event.trackName || 'the race track' : 'the race track (TBA)'}: your best lap in the window is your seed</td>
                 <td className="num">{qDone ? 'finished' : qOpen ? <>closes in <Ticker to={q.closesAt} /></> : <>in <Ticker to={q.opensAt} /></>}</td>
               </tr>
             )}
@@ -323,7 +323,7 @@ function QualifyingBanner({ event }) {
   if (!q?.sync || !q.opensAt || !q.closesAt) return null;
   const now = Date.now();
   const st = event.qualifyingStatus;
-  const track = event.trackName || 'the race track';
+  const track = event.trackId ? event.trackName || 'the race track' : 'the race track (TBA)';
   const tt = event.format === 'time_trial';
   const name = tt ? 'Time trial' : 'Qualifying';
   const lastRead = st?.lastSyncAt ? ` (last read ${leagueTime(st.lastSyncAt).replace(/^\w+ \d+ \w+, /, '')})` : '';

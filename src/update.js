@@ -269,6 +269,8 @@ export async function syncAchievements({ db, pilots, meta, history, now, log = (
   if (added.length) await db.addAchievements(added);
   if (lost.length) await db.loseAchievements(lost, now);
   if (wrong.length && db.deleteAchievements) await db.deleteAchievements(wrong);
+  // Rows closed by a run before the fix was deployed go too.
+  if (db.deleteClosedBefore) for (const [badge, before] of Object.entries(RULE_FIXED)) await db.deleteClosedBefore(badge, before);
   log(`Achievements: ${added.length} new, ${lost.length} no longer held, ${wrong.length} removed (rule fixed), ${want.length} held now.`);
   return { added: added.length, lost: lost.length, removed: wrong.length };
 }
