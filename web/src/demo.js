@@ -211,6 +211,30 @@ export function createDemoBackend() {
     },
     async cancelTeamRequest(id) { const r = find(load().requests || [], id); r.status = 'cancelled'; save(); },
     async achievementLog() { return null; },
+    async chat(room, limit = 100) {
+      const d = load();
+      return wait((d.chat || []).filter((m) => m.room === room).slice(-limit));
+    },
+    async sendChat(room, body) {
+      const d = load();
+      const me = d.profiles.find((p) => p.id === localStorage.getItem(SESSION));
+      if (!me || me.status !== 'approved') throw new Error('Only approved members can chat.');
+      const text = String(body || '').trim();
+      if (!text || text.length > 500) throw new Error('A message is 1 to 500 characters.');
+      d.chat = d.chat || [];
+      if (d.chat.some((m) => m.profile_id === me.id && Date.now() - Date.parse(m.created_at) < 5000)) throw new Error('Slow down: one message every 5 seconds.');
+      const m = { id: Date.now(), room, profile_id: me.id, body: text, created_at: new Date().toISOString() };
+      d.chat.push(m); save();
+      return wait(m);
+    },
+    async deleteChat(id) {
+      const d = load();
+      const me = d.profiles.find((p) => p.id === localStorage.getItem(SESSION));
+      const m = (d.chat || []).find((x) => x.id === id);
+      if (!m) return;
+      if (m.profile_id !== me?.id && !me?.roles?.includes('admin')) throw new Error('You can delete only your own messages.');
+      d.chat = d.chat.filter((x) => x.id !== id); save();
+    },
     async leaderboardTracks() {
       const d = load();
       if (!d.lbTracks) {

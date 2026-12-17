@@ -390,3 +390,17 @@ tr.me-row td:first-child, .bracket-row.me-row, .heat-line.me-row { box-shadow: i
 .badge-history li.lost .ach-icon { filter: grayscale(1); }
 .feed li > span:first-child { min-width: 0; }
 .feed li > span:first-child .badge { letter-spacing: .08em; max-width: 100%; }
+
+/* Chat */
+.chat-log { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.chat-msg { display: flex; gap: 10px; align-items: flex-start; }
+.chat-body { min-width: 0; flex: 1; }
+.chat-head { display: flex; gap: 10px; align-items: baseline; font-size: 13px; }
+.chat-head .dim { font-size: 11.5px; }
+.chat-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; margin-top: 2px; }
+.chat-msg.mine .chat-text { color: var(--cyan); }
+.chat-del { margin-left: auto; background: none; border: 0; color: var(--dim); font-size: 11.5px; cursor: pointer; opacity: 0; }
+.chat-msg:hover .chat-del, .chat-del:focus { opacity: 1; }
+@media (hover: none) { .chat-del { opacity: .7; } }
+.chat-form { display: flex; gap: 8px; margin-top: 10px; }
+.chat-form input { flex: 1; min-width: 0; }

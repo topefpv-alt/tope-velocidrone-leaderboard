@@ -141,6 +141,10 @@ function createSupabaseBackend(sb) {
       if (error) return null; // table not created yet: badges still show, without history
       return data;
     },
+    // Chat: members only (the database refuses anyone else).
+    async chat(room, limit = 100) { return must(await sb.from('chat_messages').select('*').eq('room', room).order('created_at', { ascending: false }).limit(limit)).reverse(); },
+    async sendChat(room, body) { return must(await sb.from('chat_messages').insert({ room, body }).select().single()); },
+    async deleteChat(id) { must(await sb.from('chat_messages').delete().eq('id', id)); },
     async leaderboardTracks() { return must(await sb.from('leaderboard_tracks').select('*').order('sort').order('created_at')); },
     async addLeaderboardTrack(t) {
       const { error } = await sb.from('leaderboard_tracks').insert(t);

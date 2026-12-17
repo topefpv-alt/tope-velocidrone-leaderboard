@@ -621,12 +621,47 @@ alter table public.achievement_log enable row level security;
 drop policy if exists "read achievements" on public.achievement_log;
 create policy "read achievements" on public.achievement_log for select using (true);
 
+-- Pilot chat: one league room plus a room per race ("event:<race id>"). Only approved
+-- members can read or write; you delete your own messages, admins delete any.
+-- At most one message every 5 seconds per member (checked in the database).
+create table if not exists public.chat_messages (
+  id bigint generated always as identity primary key,
+  room text not null default 'league' check (room = 'league' or room ~ '^event:[0-9a-f-]{36}$'),
+  profile_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  body text not null check (char_length(btrim(body)) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+create index if not exists chat_messages_room on public.chat_messages (room, created_at desc);
+alter table public.chat_messages enable row level security;
+drop policy if exists "members read chat" on public.chat_messages;
+create policy "members read chat" on public.chat_messages for select using (public.is_approved());
+drop policy if exists "members write chat" on public.chat_messages;
+create policy "members write chat" on public.chat_messages for insert with check (public.is_approved() and profile_id = auth.uid());
+drop policy if exists "delete own or admin chat" on public.chat_messages;
+create policy "delete own or admin chat" on public.chat_messages for delete using (profile_id = auth.uid() or public.is_admin());
+create or replace function public.chat_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.created_at := now();
+  new.body := btrim(new.body);
+  if exists (select 1 from public.chat_messages where profile_id = new.profile_id and created_at > now() - interval '5 seconds') then
+    raise exception 'Slow down: one message every 5 seconds.';
+  end if;
+  if new.room <> 'league' and not exists (select 1 from public.events where id = substr(new.room, 7)::uuid) then
+    raise exception 'No such race.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists chat_guard on public.chat_messages;
+create trigger chat_guard before insert on public.chat_messages for each row execute function public.chat_guard();
+revoke all on function public.chat_guard() from public, anon, authenticated;
+
 -- Newer Supabase projects don't grant table access to the API roles automatically.
 -- Grants say which kind of statement a role may run at all; the row level security
 -- policies above decide which rows. Nothing here widens what the policies allow.
 grant usage on schema public to anon, authenticated, service_role;
 revoke all on public.teams, public.profiles, public.member_private, public.events, public.event_pilots,
-  public.team_invites, public.team_requests, public.site_data, public.leaderboard_tracks, public.achievement_log from anon, authenticated;
+  public.team_invites, public.team_requests, public.site_data, public.leaderboard_tracks, public.achievement_log, public.chat_messages from anon, authenticated;
 -- Visitors: read only.
 grant select on public.teams, public.profiles, public.events, public.event_pilots, public.site_data, public.leaderboard_tracks, public.achievement_log to anon;
 -- Logged-in members: read, plus the writes their policies allow.
@@ -637,6 +672,8 @@ grant insert, update on public.leaderboard_tracks to authenticated;
 grant update on public.profiles to authenticated;
 grant insert, update, delete on public.teams, public.events, public.event_pilots to authenticated;
 grant insert on public.team_invites, public.team_requests to authenticated;
+-- Chat: members read, write and delete (policies above say whose).
+grant select, insert, delete on public.chat_messages to authenticated;
 -- The GitHub Actions jobs (secret key) bypass row level security by design.
 grant all on all tables in schema public to service_role;
 -- Policy helpers are called while checking rows, for every role.

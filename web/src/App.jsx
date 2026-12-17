@@ -10,6 +10,7 @@ import Track from './pages/Track.jsx';
 import VdPilots from './pages/VdPilots.jsx';
 import VdPilot from './pages/VdPilot.jsx';
 import History from './pages/History.jsx';
+import ChatPage from './pages/ChatPage.jsx';
 import Events from './pages/Events.jsx';
 import EventPage from './pages/Event.jsx';
 import Leaders from './pages/Leaders.jsx';
@@ -64,6 +65,7 @@ function Shell() {
             <NavLink to="/events">Races</NavLink>
             <NavLink to="/leaders">Ratings</NavLink>
             <NavLink to="/teams">Teams</NavLink>
+            <NavLink to="/chat">Chat</NavLink>
             {(auth.admin || auth.raceManager) && <NavLink to="/admin">{auth.admin ? 'Admin' : 'Manage'}<span className="lock">🔒</span></NavLink>}
           </nav>
           <span className="spacer" />
@@ -94,6 +96,7 @@ function Shell() {
           <Route path="/leaders" element={<Leaders />} />
           <Route path="/teams" element={<Teams />} />
           <Route path="/pilot/:id" element={<Pilot />} />
+          <Route path="/chat" element={<ChatPage />} />
           <Route path="/admin" element={<Gate staff><Admin /></Gate>} />
           <Route path="/admin/events/:id" element={<Gate races><AdminEvent /></Gate>} />
           <Route path="*" element={<div className="notice">Nothing here. <Link className="link" to="/">Back to the start line</Link>.</div>} />
