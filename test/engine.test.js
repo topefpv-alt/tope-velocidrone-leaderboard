@@ -119,7 +119,7 @@ test('achievements from a finished bump-up race', () => {
   assert.ok(up.get('lo').bestUpset >= 100);
   addLeaderboardStats(stats, [{ name: 'Pilot 16', wins: 1, tracks: [{ rank: 1 }] }], (k) => `Pilot ${k.slice(1)}`);
   assert.ok(badgesFor(PILOT_BADGES, stats.get('p16')).some((b) => b.id === 'record'));
-  assert.deepEqual(badgesFor(TEAM_BADGES, { rank: 1, members: 5, rating: 1600, teamRaceWins: 1, memberRaceWins: 3 }).length, 5);
+  assert.deepEqual(badgesFor(TEAM_BADGES, { rank: 1, soleTop: true, members: 5, rating: 1600, teamRaceWins: 1, memberRaceWins: 3 }).length, 5);
 });
 
 test('heat times: 1 min between heats of the same pilots, 3 min for new pilots, overdue heats push the rest', async () => {

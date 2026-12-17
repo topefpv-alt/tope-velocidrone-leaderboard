@@ -126,6 +126,8 @@ export function makeLeague(rawEvents, profiles, teams, vdPilots = [], site = {},
       return b.heats.filter((h) => h.slots.includes(t.teamId)).every((h) => ev.results?.[h.id]?.entries?.some((e) => e.pilotId === t.teamId && e.position === 1 && !e.dnf));
     }).length,
     memberRaceWins: (members.get(t.teamId) || []).reduce((n, k) => n + raceWins(k), 0),
+    // Number 1 on its own: has raced a team race and no other team has the same rating.
+    soleTop: t.rank === 1 && t.teamRaces > 0 && !teamTable.some((o) => o.teamId !== t.teamId && o.rating === t.rating),
   }]));
   const teamBadgesNow = (id) => badgesFor(TEAM_BADGES, teamStats.get(id) || {});
   if (bare) return { stats, teamStats, pilotBadges: pilotBadgesNow, teamBadges: teamBadgesNow };

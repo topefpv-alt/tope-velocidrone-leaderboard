@@ -39,7 +39,7 @@ export const PILOT_BADGES = [
 
 export const TEAM_BADGES = [
   { id: 'teamchamps', icon: '🏆', name: 'Team champions', desc: 'Won a team race', test: (s) => s.teamRaceWins >= 1 },
-  { id: 'topteam', icon: '👑', name: 'Top team', desc: 'Number 1 team rating', test: (s) => s.rank === 1 && s.members >= 1 },
+  { id: 'topteam', icon: '👑', name: 'Top team', desc: 'Number 1 team rating on its own (no other team level with it)', test: (s) => s.soleTop === true },
   { id: 'elite', icon: '💎', name: 'Elite squad', desc: 'Team rating 1550 or more', test: (s) => s.rating >= 1550 },
   { id: 'unbeaten', icon: '🛡️', name: 'Unbeaten', desc: 'Won a round robin team race without losing a heat', test: (s) => s.unbeaten >= 1 },
   { id: 'fullsquad', icon: '👥', name: 'Full squad', desc: '5 or more pilots', test: (s) => s.members >= 5, live: true },

@@ -94,3 +94,13 @@ test('FRL leaderboard badges on a time trial track wait until the time trial end
   assert.ok(ids(over).includes('record') && ids(over).includes('track:41914'));
   assert.equal(over.pilotBadges('p:u1').find((b) => b.id === 'record').at, day(3), 'dated from the end of the time trial');
 });
+
+test('top team needs team races and a rating no other team matches', () => {
+  const L = makeLeague([], profiles, teams);
+  assert.ok(!L.teamBadges('t1').some((b) => b.id === 'topteam') && !L.teamBadges('t2').some((b) => b.id === 'topteam'), 'level at the start: nobody');
+  const ev = play({ id: 'rr', name: 'RR', format: 'round_robin', status: 'finished', startsAt: day(1), teamEvent: true,
+    pilots: entries().map((e, i) => ({ ...e, team: i % 2 ? 't2' : 't1' })), settings: { relay: true, teamSize: 2, heatSize: 2 }, results: {} });
+  const L2 = makeLeague([ev], profiles, teams);
+  const top = L2.teamTable[0].teamId;
+  assert.ok(L2.teamBadges(top).some((b) => b.id === 'topteam'));
+});
