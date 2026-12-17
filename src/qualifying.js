@@ -208,7 +208,7 @@ export function supabaseRaceDb(url, key, fetchImpl = fetch) {
     },
     /** Badges held now (lost_at empty); null when the table doesn't exist yet. */
     async openAchievements() {
-      const res = await fetchImpl(`${base}/achievement_log?select=id,subject_type,subject_id,badge_id&lost_at=is.null`, { headers });
+      const res = await fetchImpl(`${base}/achievement_log?select=id,subject_type,subject_id,badge_id,created_at&lost_at=is.null`, { headers });
       if (!res.ok) {
         const text = await res.text().catch(() => '');
         if (res.status === 404 || /PGRST205|42P01|does not exist|Could not find the table/i.test(text)) return null;
@@ -224,6 +224,11 @@ export function supabaseRaceDb(url, key, fetchImpl = fetch) {
     async loseAchievements(ids, at) {
       for (let i = 0; i < ids.length; i += 100) {
         await call(`achievement_log?id=in.(${ids.slice(i, i + 100).map(Number).join(',')})`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ lost_at: at }) }, 'close achievements');
+      }
+    },
+    async deleteAchievements(ids) {
+      for (let i = 0; i < ids.length; i += 100) {
+        await call(`achievement_log?id=in.(${ids.slice(i, i + 100).map(Number).join(',')})`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }, 'delete achievements');
       }
     },
     async saveStatus(eventId, status) {

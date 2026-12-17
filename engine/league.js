@@ -106,7 +106,7 @@ export function makeLeague(rawEvents, profiles, teams, vdPilots = [], site = {},
       return { ...t, top3: t.rating, rating: elo || t.members ? elo?.rating ?? START_RATING : null, teamRaces: elo?.heats || 0, peak: elo?.peak ?? null };
     })
     .sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || (b.top3 ?? -1) - (a.top3 ?? -1))
-    .map((t, i) => ({ ...t, rank: t.rating == null ? null : i + 1 }));
+    .map((t, i, all) => ({ ...t, rank: t.rating == null ? null : all.filter((o) => o.rating != null && o.rating > t.rating).length + 1 }));
 
   // ----- achievements
   const stats = pilotStats({ events, built, identity, ratings: ratingTable, keys: profiles.filter((p) => p.status === 'approved').map((p) => profileKey(p.id)) });
@@ -152,6 +152,8 @@ export function makeLeague(rawEvents, profiles, teams, vdPilots = [], site = {},
   const badgeHistory = (kind, id) => {
     const current = kind === 'pilot' ? pilotBadges(profileKey(id)) : teamBadges(id);
     const rows = (log || []).filter((r) => r.subject_type === kind && r.subject_id === id)
+      // An open row for a badge not held now is waiting for the update job to close it: leave it out.
+      .filter((r) => r.lost_at || current.some((b) => b.id === r.badge_id))
       .map((r) => ({ id: r.badge_id, icon: r.icon, name: r.name, at: r.earned_at, lostAt: r.lost_at, eventId: r.event_id, eventName: eventById.get(r.event_id)?.name ?? null }));
     // Badges earned since the log was last written are shown from the live data.
     for (const b of current) if (!rows.some((r) => r.id === b.id && !r.lostAt)) rows.push({ ...b, lostAt: null });

@@ -119,7 +119,7 @@ function TopTeams({ L }) {
             {rows.map((t) => {
               const team = L.teamById.get(t.teamId);
               return (
-                <tr key={t.teamId} className={t.rank === 1 ? 'podium-1' : ''}>
+                <tr key={t.teamId} className={L.teamStats.get(t.teamId)?.soleTop ? 'podium-1' : ''}>
                   <td className={`pos pos-${t.rank}`}>{t.rank}</td>
                   <td><span className="pilot-cell"><TeamLogo team={team} size={20} /><Link to="/teams" style={{ color: team?.color }}>{team?.name || 'Team'}</Link>{team?.tag && <span className="badge">{team.tag}</span>}</span><span className="dim small">{t.members} pilots</span></td>
                   <td className="num" style={{ textAlign: 'right' }}><span className="team-rating">{t.rating}</span><span className="team-total">{L.teamLine(t)}</span></td>

@@ -42,7 +42,7 @@ function TeamCard({ team, L, canManage, isManager, auth, reload, me }) {
     .sort((a, b) => (b.r ?? 1500) - (a.r ?? 1500));
   const managers = members.filter((m) => hasRole(m.p, 'team_manager'));
   return (
-    <div id={team.id} className={`card ${stat?.rank === 1 ? 'glow' : ''}`} style={{ borderTop: `3px solid ${team.color}`, scrollMarginTop: 90 }}>
+    <div id={team.id} className={`card ${L.teamStats.get(team.id)?.soleTop ? 'glow' : ''}`} style={{ borderTop: `3px solid ${team.color}`, scrollMarginTop: 90 }}>
       <div className="row" style={{ flexWrap: 'nowrap' }}>
         <TeamLogo team={team} size={44} />
         <h3 style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={team.name}>{team.name}</h3>{team.tag && <span className="badge">{team.tag}</span>}

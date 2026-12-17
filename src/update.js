@@ -248,6 +248,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 }
 
 /** Compare the badges held now with the stored log: add new ones, mark lost ones. */
+// Badge rules that were corrected: rows created before this time that no longer qualify are removed.
+const RULE_FIXED = { topteam: '2026-12-17T00:40:00Z' };
+
 export async function syncAchievements({ db, pilots, meta, history, now, log = () => {} }) {
   const open = await db.openAchievements();
   if (open === null) { log('Achievement log table missing: run supabase/schema.sql to keep badge history.'); return null; }
@@ -258,9 +261,14 @@ export async function syncAchievements({ db, pilots, meta, history, now, log = (
   const have = new Map(open.map((r) => [key(r), r]));
   const wanted = new Set(want.map(key));
   const added = want.filter((r) => !have.has(key(r))).map((r) => ({ ...r, earned_at: r.earned_at || now, event_id: r.event_id || null }));
-  const lost = open.filter((r) => !wanted.has(key(r))).map((r) => r.id);
+  const gone = open.filter((r) => !wanted.has(key(r)));
+  // A badge given under a rule that was later corrected was never really earned: remove it
+  // rather than keep it in the history as "held until".
+  const wrong = gone.filter((r) => RULE_FIXED[r.badge_id] && String(r.created_at || '') < RULE_FIXED[r.badge_id]).map((r) => r.id);
+  const lost = gone.map((r) => r.id).filter((id) => !wrong.includes(id));
   if (added.length) await db.addAchievements(added);
   if (lost.length) await db.loseAchievements(lost, now);
-  log(`Achievements: ${added.length} new, ${lost.length} no longer held, ${want.length} held now.`);
-  return { added: added.length, lost: lost.length };
+  if (wrong.length && db.deleteAchievements) await db.deleteAchievements(wrong);
+  log(`Achievements: ${added.length} new, ${lost.length} no longer held, ${wrong.length} removed (rule fixed), ${want.length} held now.`);
+  return { added: added.length, lost: lost.length, removed: wrong.length };
 }

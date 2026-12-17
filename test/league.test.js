@@ -104,3 +104,18 @@ test('top team needs team races and a rating no other team matches', () => {
   const top = L2.teamTable[0].teamId;
   assert.ok(L2.teamBadges(top).some((b) => b.id === 'topteam'));
 });
+
+test('a badge given under an old rule is removed, not kept as history; tied teams share a rank', async () => {
+  const L = makeLeague([], profiles, teams);
+  assert.deepEqual(L.teamTable.map((t) => t.rank), [1, 1]);
+  const stored = [{ id: 5, subject_type: 'team', subject_id: 't1', badge_id: 'topteam', created_at: '2026-12-17T00:20:46Z', lost_at: null, earned_at: '2026-12-17T00:20:46Z' }];
+  const L2 = makeLeague([], profiles, teams, [], { log: stored });
+  assert.ok(!L2.badgeHistory('team', 't1').some((b) => b.id === 'topteam'), 'open row for a badge not held is hidden');
+  const calls = { lost: [], deleted: [] };
+  const db = { openAchievements: async () => stored, leagueData: async () => ({ events: [], profiles, teams }), addAchievements: async () => {},
+    loseAchievements: async (ids) => calls.lost.push(...ids), deleteAchievements: async (ids) => calls.deleted.push(...ids) };
+  const res = await syncAchievements({ db, pilots: [], meta: { tracks: [] }, history: [], now: '2026-12-17T00:50:00Z' });
+  assert.deepEqual(calls.deleted, [5]);
+  assert.deepEqual(calls.lost, []);
+  assert.equal(res.removed, 1);
+});
