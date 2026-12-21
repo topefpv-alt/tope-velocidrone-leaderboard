@@ -44,20 +44,32 @@ export default function Home() {
         <section>
           <h2>Race control <Link className="more" to="/events">Full schedule →</Link></h2>
           <div className="grid wide">
-            {live && (
-              <Link to={`/events/${live.id}`} className="card glow hover event-card">
-                <div className="row"><StatusBadge status="live" /><span className="spacer" /><span className="muted small">{live.pilots.length} pilots</span></div>
-                <div className="title">{live.name}</div>
-                <div className="muted small">{live.trackName ? (live.trackId ? live.trackName : 'Track TBA') : ''} <ClassTag id={raceClassId(live, tracks)} small /></div>
-                <div className="muted">{live.description}</div>
-                <div className="foot-row">Started <Rel iso={live.startsAt} /> · {live.format === 'time_trial' ? 'See the times →' : 'Watch the bracket →'}</div>
-              </Link>
-            )}
+            {live && (() => {
+              const ends = live.format === 'time_trial' ? live.settings?.qualifying?.closesAt : null;
+              return (
+                <Link to={`/events/${live.id}`} className="card glow hover event-card">
+                  <div className="row"><StatusBadge status="live" /><span className="spacer" /><ClassTag id={raceClassId(live, tracks)} small /></div>
+                  <div className="title">{live.name}</div>
+                  <div className="card-facts">
+                    <span>{live.trackId ? live.trackName : 'Track TBA'}</span>
+                    <span>{live.pilots.length} pilots</span>
+                  </div>
+                  {ends ? (
+                    <div className="card-times">
+                      <div><small>Started</small>{dateTime(live.startsAt)}</div>
+                      <div><small>Ends</small><b>{dateTime(ends)}</b> <span className="dim">· <Rel iso={ends} /></span></div>
+                    </div>
+                  ) : <div className="card-times"><div><small>Started</small>{dateTime(live.startsAt)}</div></div>}
+                  <div className="foot-row">{live.format === 'time_trial' ? 'See the times →' : 'Watch the bracket →'}</div>
+                </Link>
+              );
+            })()}
             {next && (
               <Link to={`/events/${next.id}`} className="card hover event-card">
-                <div className="row"><StatusBadge status="open" /><span className="spacer" /><span className="date">{dateTime(next.startsAt)}</span></div>
+                <div className="row"><StatusBadge status="open" /><span className="spacer" /><ClassTag id={raceClassId(next, tracks)} small /></div>
+                <div className="date">{dateTime(next.startsAt)}</div>
                 <div className="title">{next.name}</div>
-                <div className="muted small">{next.trackName ? (next.trackId ? next.trackName : 'Track TBA') : ''} <ClassTag id={raceClassId(next, tracks)} small /></div>
+                <div className="card-facts"><span>{next.trackId ? next.trackName || 'Track' : 'Track TBA'}</span></div>
                 <Countdown to={next.startsAt} />
                 <div className="foot-row">{next.pilots.length} signed up · Join now →</div>
               </Link>

@@ -421,3 +421,8 @@ tr.me-row td:first-child, .bracket-row.me-row, .heat-line.me-row { box-shadow: i
 .track-card .meta { align-items: center; gap: 10px; }
 .track-card .meta > span { white-space: nowrap; }
 .crumbs .class-tag { margin: 0 2px; }
+/* Race control cards */
+.card-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 13.5px; }
+.card-facts > span + span::before { content: '·'; margin-right: 14px; color: var(--dim); }
+.card-times { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .035); border: 1px solid var(--line); font-size: 13.5px; }
+.card-times small { display: inline-block; width: 78px; font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
