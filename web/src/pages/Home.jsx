@@ -48,8 +48,9 @@ export default function Home() {
               <Link to={`/events/${live.id}`} className="card glow hover event-card">
                 <div className="row"><StatusBadge status="live" /><span className="spacer" /><span className="muted small">{live.pilots.length} pilots</span></div>
                 <div className="title">{live.name}</div>
+                <div className="muted small">{live.trackName ? (live.trackId ? live.trackName : 'Track TBA') : ''} <ClassTag id={raceClassId(live, tracks)} small /></div>
                 <div className="muted">{live.description}</div>
-                <div className="foot-row">Started <Rel iso={live.startsAt} /> · Watch the bracket →</div>
+                <div className="foot-row">Started <Rel iso={live.startsAt} /> · {live.format === 'time_trial' ? 'See the times →' : 'Watch the bracket →'}</div>
               </Link>
             )}
             {next && (
