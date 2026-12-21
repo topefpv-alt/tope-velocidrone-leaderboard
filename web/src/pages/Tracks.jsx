@@ -15,7 +15,7 @@ export function TrackCard({ t }) {
   return (
     <Link to={`/tracks/${t.id}`} className="card hover track-card">
       <span className="lap-line" />
-      <div className="scenery">{t.scenery || (t.official === false ? 'Custom track' : 'VelociDrone')}</div>
+      <div className="scenery-row"><span className="scenery">{t.scenery || (t.official === false ? 'Custom track' : 'VelociDrone')}</span><ClassTag id={trackClassId(t)} small /></div>
       <div className="name">{t.name}</div>
       {t.record ? (
         <>
@@ -30,7 +30,7 @@ export function TrackCard({ t }) {
           </div>
         </>
       ) : <div className="muted">No times yet</div>}
-      <div className="meta"><span>{t.entries} pilots</span><span>{t.raceModeLabel || '3 laps'}</span><ClassTag id={trackClassId(t)} small />{t.lastChange && <span>Active <Rel iso={t.lastChange} /></span>}</div>
+      <div className="meta"><span>{t.entries} pilots</span><span>{t.raceModeLabel || '3 laps'}</span>{t.lastChange && <span>Active <Rel iso={t.lastChange} /></span>}</div>
     </Link>
   );
 }

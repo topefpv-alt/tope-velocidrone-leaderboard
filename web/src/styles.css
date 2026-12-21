@@ -417,3 +417,7 @@ tr.me-row td:first-child, .bracket-row.me-row, .heat-line.me-row { box-shadow: i
 .class-tag .class-q { display: inline-block; margin-left: 3px; opacity: .7; }
 .class-tag:hover, .class-tag:focus { filter: brightness(1.25); outline: none; }
 .race-class { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.track-card .scenery-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; position: relative; z-index: 1; }
+.track-card .meta { align-items: center; gap: 10px; }
+.track-card .meta > span { white-space: nowrap; }
+.crumbs .class-tag { margin: 0 2px; }
