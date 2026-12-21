@@ -1,3 +1,5 @@
+import { ClassTag } from '../components/ClassTag.jsx';
+import { trackClassId } from '../classes.js';
 import { Link } from 'react-router-dom';
 import { useSite } from '../lib.js';
 import { Flag, Loading, Rel, Time } from '../components/ui.jsx';
@@ -26,7 +28,7 @@ export function TrackCard({ t }) {
           </div>
         </>
       ) : <div className="muted">No times yet</div>}
-      <div className="meta"><span>{t.entries} pilots</span><span>{t.raceModeLabel || '3 laps'}{t.quadClass ? ` · ${t.quadClass}` : ''}</span>{t.lastChange && <span>Active <Rel iso={t.lastChange} /></span>}</div>
+      <div className="meta"><span>{t.entries} pilots</span><span>{t.raceModeLabel || '3 laps'}</span><ClassTag id={trackClassId(t)} small link={false} />{t.lastChange && <span>Active <Rel iso={t.lastChange} /></span>}</div>
     </Link>
   );
 }
@@ -40,7 +42,7 @@ export default function Tracks() {
     <>
       <div className="kicker">VelociDrone · sim {m.simVersion}</div>
       <h1>Leaderboards</h1>
-      <p className="lead">Every tracked VelociDrone track{m.registeredOnly ? ', with registered FRL pilots only' : ''}. Updated <Rel iso={m.updatedAt} />.</p>
+      <p className="lead">Every tracked VelociDrone track{m.registeredOnly ? ', with registered FRL pilots only' : ''}. Updated <Rel iso={m.updatedAt} />. Each board says which quads count: <Link className="link" to="/classes">see the quad classes</Link>.</p>
       {!m.registeredOnly && <p className="dim small">Showing every VelociDrone pilot for now. Once member logins are live, only registered FRL pilots are listed (matched by the VelociDrone name on their profile).</p>}
       <h2>Tracks</h2>
       <div className="grid">{m.tracks.map((t) => <TrackCard key={t.id} t={t} />)}</div>

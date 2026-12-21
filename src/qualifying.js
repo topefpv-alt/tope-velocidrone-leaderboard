@@ -67,24 +67,34 @@ async function autoJoin(ev, rows, q, profiles, db) {
  * The track to ask VelociDrone for. A custom (user-made) track needs official: false, set either
  * on the race (settings.trackOfficial) or in config/tracks.json.
  */
-export function trackSpec(ev, trackId, knownTracks = []) {
+export function trackSpec(ev, trackId, knownTracks = [], models = []) {
   const known = knownTracks.find((t) => Number(t.id) === trackId) || {};
   const official = typeof ev.settings?.trackOfficial === 'boolean' ? ev.settings.trackOfficial : known.official;
+  // The race's quad class: "open", a class id, or (older races) the leaderboard track's class.
+  const cls = ev.settings?.quadClass;
+  let classModelId = known.classModelId || null;
+  if (cls === 'open') classModelId = null;
+  else if (cls) classModelId = models.find((m) => String(m.quadClass) === String(cls))?.id ?? (String(known.quadClass) === String(cls) ? known.classModelId : null);
   return {
     id: trackId,
     name: ev.trackName || known.name || `Track ${trackId}`,
     ...(official != null ? { official } : {}),
     ...(known.raceMode ? { raceMode: known.raceMode } : {}),
-    ...(known.classModelId ? { classModelId: known.classModelId } : {}),
+    ...(classModelId ? { classModelId } : {}),
+    ...(cls && cls !== 'open' && !classModelId ? { classMissing: String(cls) } : {}),
   };
 }
 
+/** Same key for the same VelociDrone leaderboard (track, laps, custom flag, quad class). */
+export const specKey = (spec, config = {}) => [Number(spec.id), spec.raceMode ?? config.raceMode ?? 6, (spec.official ?? config.officialTracks ?? true) ? 1 : 0, spec.classModelId ?? 0].join('|');
+
 /**
  * db: { qualifyingEvents(), setSeed(entryId, time), saveStatus(eventId, status) }
- * rowsByTrack: Map trackId -> rows already fetched by the update job this run.
+ * rowsByTrack: Map leaderboard key (specKey) -> rows already fetched by the update job this run.
+ * models: VelociDrone's quad list, to find a race's quad class.
  * knownTracks: the leaderboard tracks from config/tracks.json, for their official flag and race mode.
  */
-export async function runQualifying({ db, source, config, now, rowsByTrack = new Map(), knownTracks = [], log = console.log }) {
+export async function runQualifying({ db, source, config, now, rowsByTrack = new Map(), knownTracks = [], models = [], log = console.log }) {
   const events = await db.qualifyingEvents();
   let profiles = null;
   let extra = 0;
@@ -94,14 +104,17 @@ export async function runQualifying({ db, source, config, now, rowsByTrack = new
     if (state !== 'open' && state !== 'closing') continue;
     const trackId = Number(ev.trackId);
     if (!Number.isInteger(trackId) || trackId <= 0) { log(`! Qualifying "${ev.name}" is open but the track is TBA: no times read until a race manager picks the track.`); continue; }
-    let rows = rowsByTrack.get(trackId);
+    const spec = trackSpec(ev, trackId, knownTracks, models);
+    if (spec.classMissing) { log(`! Qualifying "${ev.name}": no VelociDrone quad class "${spec.classMissing}" in the quad list. Skipping until it is fixed.`); continue; }
+    const key = specKey(spec, config);
+    let rows = rowsByTrack.get(key);
     if (!rows) {
       if (extra >= MAX_EXTRA_TRACKS) { log(`Qualifying "${ev.name}": too many extra tracks this run, next time.`); continue; }
       extra++;
       try {
         // Only rows changed since qualifying opened: fewer rows, same answer.
-        rows = await source.getLeaderboard(trackSpec(ev, trackId, knownTracks), config, { createdAfter: ev.settings.qualifying.opensAt });
-        rowsByTrack.set(trackId, rows);
+        rows = await source.getLeaderboard(spec, config, { createdAfter: ev.settings.qualifying.opensAt });
+        rowsByTrack.set(key, rows);
       } catch (e) {
         log(`Qualifying "${ev.name}": leaderboard failed (${e.message}), trying again next run.`);
         continue;

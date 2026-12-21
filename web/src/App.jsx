@@ -11,6 +11,7 @@ import VdPilots from './pages/VdPilots.jsx';
 import VdPilot from './pages/VdPilot.jsx';
 import History from './pages/History.jsx';
 import ChatPage from './pages/ChatPage.jsx';
+import Classes from './pages/Classes.jsx';
 import Events from './pages/Events.jsx';
 import EventPage from './pages/Event.jsx';
 import Leaders from './pages/Leaders.jsx';
@@ -97,6 +98,7 @@ function Shell() {
           <Route path="/teams" element={<Teams />} />
           <Route path="/pilot/:id" element={<Pilot />} />
           <Route path="/chat" element={<ChatPage />} />
+          <Route path="/classes" element={<Classes />} />
           <Route path="/admin" element={<Gate staff><Admin /></Gate>} />
           <Route path="/admin/events/:id" element={<Gate races><AdminEvent /></Gate>} />
           <Route path="*" element={<div className="notice">Nothing here. <Link className="link" to="/">Back to the start line</Link>.</div>} />
@@ -106,6 +108,7 @@ function Shell() {
         <div className="wrap">
           <span>Failsafe Racing League · FRL</span>
           <span>Leaderboard data from VelociDrone</span>
+          <Link to="/classes">Quad classes</Link>
           <span>Not affiliated with VelociDrone or Bat Cave Games</span>
           <span className="dim" title="Site version">build {(import.meta.env.VITE_BUILD || 'dev').slice(0, 7)}</span>
         </div>

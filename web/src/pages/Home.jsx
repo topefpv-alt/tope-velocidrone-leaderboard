@@ -7,6 +7,8 @@ import { useLeague } from '../league.js';
 import { Feed, mergeFeed } from '../components/Feed.jsx';
 import { slugMap } from '../leaderboard-utils.js';
 import { TrackCard } from './Tracks.jsx';
+import { ClassTag } from '../components/ClassTag.jsx';
+import { raceClassId } from '../classes.js';
 
 export default function Home() {
   const auth = useAuth();
@@ -52,6 +54,7 @@ export default function Home() {
               <Link to={`/events/${next.id}`} className="card hover event-card">
                 <div className="row"><StatusBadge status="open" /><span className="spacer" /><span className="date">{dateTime(next.startsAt)}</span></div>
                 <div className="title">{next.name}</div>
+                <div className="muted small">{next.trackName ? (next.trackId ? next.trackName : 'Track TBA') : ''} <ClassTag id={raceClassId(next, tracks)} small link={false} /></div>
                 <Countdown to={next.startsAt} />
                 <div className="foot-row">{next.pilots.length} signed up · Join now →</div>
               </Link>

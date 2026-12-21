@@ -1,6 +1,6 @@
-import { test } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickTimes, qualifyingState, runQualifying, trackSpec } from '../src/qualifying.js';
+import { pickTimes, qualifyingState, runQualifying, trackSpec, specKey } from '../src/qualifying.js';
 
 const win = { sync: true, opensAt: '2026-12-12T18:00:00Z', closesAt: '2026-12-12T20:00:00Z' };
 const rows = [
@@ -79,8 +79,18 @@ test('reuses leaderboards the update job already fetched', async () => {
   const event = { id: 'r3', name: 'Q3', trackId: 2207, settings: { qualifying: win }, entries: entries() };
   const db = fakeDb(event);
   const source = { async getLeaderboard() { throw new Error('should not be called'); } };
-  await runQualifying({ db, source, config: {}, now: '2026-12-12T19:00:00Z', rowsByTrack: new Map([[2207, rows]]), log: () => {} });
+  await runQualifying({ db, source, config: {}, now: '2026-12-12T19:00:00Z', rowsByTrack: new Map([['2207|6|1|0', rows]]), log: () => {} });
   assert.equal([...db.seeds.values()].filter((v) => v != null).length, 2);
+});
+
+test('a race in another quad class than its leaderboard reads its own board', () => {
+  const known = [{ id: 2207, name: 'Split-S', classModelId: 50, quadClass: '3' }];
+  const models = [{ id: 11, name: 'A', quadClass: '1' }, { id: 50, name: 'B', quadClass: '3' }];
+  assert.equal(trackSpec({ settings: {} }, 2207, known, models).classModelId, 50, 'older races: the leaderboard class');
+  assert.equal(trackSpec({ settings: { quadClass: 'open' } }, 2207, known, models).classModelId, undefined);
+  assert.equal(trackSpec({ settings: { quadClass: '1' } }, 2207, known, models).classModelId, 11);
+  assert.equal(trackSpec({ settings: { quadClass: '9' } }, 2207, known, models).classMissing, '9');
+  assert.notEqual(specKey(trackSpec({ settings: { quadClass: '1' } }, 2207, known, models)), specKey(trackSpec({ settings: {} }, 2207, known, models)));
 });
 
 test('custom tracks are read as user tracks', () => {

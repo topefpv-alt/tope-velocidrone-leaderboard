@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { RaceClass } from '../components/ClassTag.jsx';
+import { raceClassId } from '../classes.js';
 import { useAuth } from '../auth.jsx';
 import { useAsync, useSite, dateTime, formatTime, leagueTime, leagueClock } from '../lib.js';
 import { buildEvent, estimateSchedule, FORMATS, nextHeatFor, settingsFor, seedOrder as seedOrderOf, heatsStartAt } from '../../../engine/index.js';
@@ -79,6 +81,7 @@ export default function EventPage() {
           <div className="row" style={{ marginBottom: 12 }}><StatusBadge status={event.status} />{event.teamEvent && event.format !== 'time_trial' && <span className="badge">Team race</span>}<span className="date muted">{dateTime(event.startsAt)}</span></div>
           <h1>{event.name}</h1>
           <p className="lead">{event.description || fmt?.blurb}</p>
+          <RaceClass id={raceClassId(event, meta.data?.tracks || [])} />
           <p className="dim small" style={{ marginTop: 8 }}>
             {fmt?.label}{event.trackName ? ` · ${event.trackId ? event.trackName : 'Track TBA'}` : ''}
             {event.format === 'bump_up' && ` · brackets of ${s.bracketSize}, top ${s.bumpCount} bump up, ${s.heatsPerBracket} heats each`}

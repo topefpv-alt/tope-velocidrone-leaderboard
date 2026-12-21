@@ -10,6 +10,7 @@ import { raceView } from '../league.js';
 
 import { toLeagueInput as toLocal, fromLeagueInput, leagueClock } from '../lib.js';
 import { TrackIdHelp } from '../components/TrackIdHelp.jsx';
+import { OPEN, classTitle, raceClassId, trackClassId } from '../classes.js';
 const SETTING_FIELDS = {
   bump_up: [['bracketSize', 'Pilots per bracket', 2, 8], ['bumpCount', 'Bump up from each bracket', 1, 6], ['heatsPerBracket', 'Heats per bracket', 1, 6]],
   single_elim: [['heatSize', 'Pilots per heat', 2, 8], ['advanceCount', 'Advance from each heat', 1, 6]],
@@ -57,14 +58,16 @@ export default function AdminEvent() {
   const nav = useNavigate();
   const auth = useAuth();
   const data = useAsync(async () => {
-    const [event, profiles, teams, meta, listed] = await Promise.all([isNew ? null : api.event(id), api.profiles(), api.teams(), api.siteData('meta'), api.leaderboardTracks().catch(() => [])]);
+    const [event, profiles, teams, meta, listed, catalog] = await Promise.all([isNew ? null : api.event(id), api.profiles(), api.teams(), api.siteData('meta'), api.leaderboardTracks().catch(() => []), api.siteData('vd-catalog').catch(() => null)]);
     // Every active leaderboard track, also ones added since the last leaderboard update.
     const tracks = [...(meta?.tracks || [])];
     for (const t of listed || []) {
       if (t.removed_at || tracks.some((x) => String(x.id) === String(t.track_id))) continue;
-      tracks.push({ id: t.track_id, name: t.name, official: t.official !== false, raceMode: t.race_mode });
+      tracks.push({ id: t.track_id, name: t.name, official: t.official !== false, raceMode: t.race_mode, quadClassId: t.quad_class || null });
     }
-    return { event, profiles: profiles.filter((p) => p.status === 'approved'), teams, tracks };
+    const classes = [...new Set((catalog?.models || []).map((m) => m.quadClass).filter((c) => c != null).map(String))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+      .map((c) => ({ id: c, quads: catalog.models.filter((m) => String(m.quadClass) === c).map((m) => m.name) }));
+    return { event, profiles: profiles.filter((p) => p.status === 'approved'), teams, tracks, classes };
   }, [id]);
   const [form, setForm] = useState(null);
   const [error, setError] = useState(null);
@@ -81,9 +84,10 @@ export default function AdminEvent() {
     const listed = (id) => data.data.tracks.some((t) => String(t.id) === String(id));
     setForm(e ? {
       ...e, settings: settingsFor(e), startsLocal: toLocal(e.startsAt), q: qForm,
+      quadClass: raceClassId(e, data.data.tracks) || OPEN,
       trackOther: !!e.trackId && !listed(e.trackId), trackTba: !e.trackId && e.trackName === 'TBA', trackCustom: e.settings?.trackOfficial === false, relay: e.settings?.relay === true,
     } : {
-      relay: false,
+      relay: false, quadClass: trackClassId(data.data.tracks[0]) || OPEN,
       q: qForm, trackOther: false, trackCustom: true,
       name: '', description: '', format: 'bump_up', status: 'draft', teamEvent: false, trackId: data.data.tracks[0]?.id || '', trackName: data.data.tracks[0]?.name || '',
       settings: { ...FORMATS.bump_up.defaults }, startsLocal: toLocal(new Date(new Date(Date.now() + 3 * 864e5).setMinutes(0, 0, 0)).toISOString()),
@@ -112,9 +116,10 @@ export default function AdminEvent() {
     if (form.format === 'double_elim' && Number(s.advanceCount) * 2 > Number(s.heatSize)) return setError('Double elimination: advance count can be at most half the heat size, so the grand final fits the top finishers of both brackets.');
     const track = form.trackOther ? null : tracks.find((t) => String(t.id) === String(form.trackId));
     if (form.trackOther && !/^[1-9][0-9]{0,8}$/.test(String(form.trackId || '').trim())) return setError('Enter the VelociDrone track id (a number).');
-    const numeric = Object.fromEntries(Object.entries(s).filter(([k]) => !['qualifying', 'trackOfficial', 'relay', 'teamSize', 'badge'].includes(k)).map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
+    const numeric = Object.fromEntries(Object.entries(s).filter(([k]) => !['qualifying', 'trackOfficial', 'relay', 'teamSize', 'badge', 'quadClass'].includes(k)).map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
     const badgeName = String(s.badge?.name || '').trim().slice(0, 40);
     if (badgeName) numeric.badge = { name: badgeName, icon: Array.from(String(s.badge?.icon || '').trim()).slice(0, 2).join('') || '🎖️' };
+    numeric.quadClass = form.quadClass && form.quadClass !== OPEN ? String(form.quadClass) : OPEN;
     if (relay) { numeric.relay = true; numeric.teamSize = Math.min(8, Math.max(1, Number(s.teamSize) || 3)); }
     // Custom tracks need VelociDrone's "user track" flag when the times are read.
     if (form.trackOther) numeric.trackOfficial = !form.trackCustom;
@@ -178,7 +183,7 @@ export default function AdminEvent() {
               ? setForm((f) => ({ ...f, trackOther: true, trackTba: false, trackId: '', trackName: '' }))
               : e.target.value === 'tba'
                 ? setForm((f) => ({ ...f, trackOther: false, trackTba: true, trackId: '', trackName: 'TBA' }))
-                : setForm((f) => ({ ...f, trackOther: false, trackTba: false, trackId: e.target.value })))}>
+                : setForm((f) => ({ ...f, trackOther: false, trackTba: false, trackId: e.target.value, quadClass: trackClassId(tracks.find((t) => String(t.id) === e.target.value)) || OPEN })))}>
               <option value="tba">TBA (announced later)</option>
               <option value="">No track</option>
               {tracks.map((t) => <option key={t.id} value={t.id}>{t.name}{t.official === false ? ' (custom)' : ''}</option>)}
@@ -190,6 +195,14 @@ export default function AdminEvent() {
             <label className="field">Track name<input value={form.trackName || ''} maxLength={80} onChange={(e) => set('trackName', e.target.value)} placeholder="e.g. ER LEVEL 5 LAP" /></label>
             <label className="row" style={{ cursor: 'pointer', alignSelf: 'end', paddingBottom: 10 }}><input type="checkbox" checked={!!form.trackCustom} onChange={(e) => set('trackCustom', e.target.checked)} /> Custom (user-made) track</label>
           </>)}
+          <label className="field">Quad class
+            <select value={form.quadClass || OPEN} onChange={(e) => set('quadClass', e.target.value)}>
+              <option value={OPEN}>Open class (any quad)</option>
+              {(data.data.classes || []).map((c) => <option key={c.id} value={c.id}>{classTitle(c.id)}: {c.quads.slice(0, 3).join(', ')}{c.quads.length > 3 ? ` +${c.quads.length - 3} more` : ''}</option>)}
+              {form.quadClass && form.quadClass !== OPEN && !(data.data.classes || []).some((c) => c.id === form.quadClass) && <option value={form.quadClass}>{classTitle(form.quadClass)}</option>}
+            </select>
+            <span className="hint">Which quads pilots fly. Qualifying and time trials only read laps set with this class. <Link className="link" to="/classes" target="_blank">See the classes</Link></span>
+          </label>
           <div style={{ gridColumn: '1 / -1' }}><TrackIdHelp open={!!form.trackOther} /></div>
           {form.format !== 'time_trial' && (
             <label className="field">Who races

@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import { useLeague } from '../league.js';
-import { dateTime, leagueClock } from '../lib.js';
+import { dateTime, leagueClock, useSite } from '../lib.js';
+import { ClassTag } from '../components/ClassTag.jsx';
+import { raceClassId } from '../classes.js';
 import { ErrorBox, Loading, StatusBadge } from '../components/ui.jsx';
 import { FORMATS, heatsStartAt } from '../../../engine/index.js';
 import { useAuth } from '../auth.jsx';
 
-export function EventCard({ e, league }) {
+export function EventCard({ e, league, metaTracks = [] }) {
   const b = league.built.get(e.id);
   const winnerId = e.status === 'finished' ? b?.standings?.[0]?.pilotId : null;
   const winner = winnerId && (b.unit === 'team' ? league.teamById.get(winnerId)?.name : e.pilots.find((p) => p.id === winnerId)?.name);
@@ -14,7 +16,7 @@ export function EventCard({ e, league }) {
     <Link to={`/events/${e.id}`} className={`card hover event-card ${e.status === 'live' ? 'glow' : ''}`}>
       <div className="row"><StatusBadge status={e.status} />{e.teamEvent && <span className="badge">Teams</span>}<span className="spacer" /><span className="date">{dateTime(e.startsAt)}</span></div>
       <div className="title">{e.name}</div>
-      <div className="muted small">{FORMATS[e.format]?.label}{e.trackName ? ` · ${e.trackId ? e.trackName : 'Track TBA'}` : ''}</div>
+      <div className="muted small">{FORMATS[e.format]?.label}{e.trackName ? ` · ${e.trackId ? e.trackName : 'Track TBA'}` : ''} <ClassTag id={raceClassId(e, metaTracks)} small link={false} /></div>
       {e.description && <div className="muted">{e.description}</div>}
       {q && e.status !== 'finished' && <div className="small">Qualifying {leagueClock(Date.parse(q.opensAt))}–{leagueClock(Date.parse(q.closesAt))} · heats from {leagueClock(heatsStartAt(e))}</div>}
       <div className="foot-row">
@@ -29,6 +31,7 @@ export function EventCard({ e, league }) {
 export default function Events() {
   const league = useLeague();
   const auth = useAuth();
+  const meta = useSite('meta');
   if (league.loading) return <Loading what="races" />;
   if (league.error) return <ErrorBox error={league.error} />;
   const evs = league.data.events;
@@ -45,11 +48,11 @@ export default function Events() {
         <span className="spacer" />
         {auth.raceManager && <Link to="/admin/events/new" className="btn">+ New race</Link>}
       </div>
-      {live.length > 0 && <><h2>Live now</h2><div className="grid wide">{live.map((e) => <EventCard key={e.id} e={e} league={league.data} />)}</div></>}
+      {live.length > 0 && <><h2>Live now</h2><div className="grid wide">{live.map((e) => <EventCard key={e.id} e={e} league={league.data} metaTracks={meta.data?.tracks || []} />)}</div></>}
       <h2>Coming up</h2>
-      {upcoming.length ? <div className="grid wide">{upcoming.map((e) => <EventCard key={e.id} e={e} league={league.data} />)}</div> : <div className="notice">Nothing scheduled yet.</div>}
+      {upcoming.length ? <div className="grid wide">{upcoming.map((e) => <EventCard key={e.id} e={e} league={league.data} metaTracks={meta.data?.tracks || []} />)}</div> : <div className="notice">Nothing scheduled yet.</div>}
       <h2>Results</h2>
-      {past.length ? <div className="grid wide">{past.map((e) => <EventCard key={e.id} e={e} league={league.data} />)}</div> : <div className="notice">No finished races yet.</div>}
+      {past.length ? <div className="grid wide">{past.map((e) => <EventCard key={e.id} e={e} league={league.data} metaTracks={meta.data?.tracks || []} />)}</div> : <div className="notice">No finished races yet.</div>}
     </>
   );
 }

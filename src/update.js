@@ -6,7 +6,7 @@ import { createStore } from './store.js';
 import { diffLeaderboards, rankRows, pilotKey } from './leaderboard.js';
 import { derivePilots } from './derive.js';
 import { makeLeague, currentAchievements, fromRow } from '../engine/index.js';
-import { runQualifying, supabaseRaceDb } from './qualifying.js';
+import { specKey, runQualifying, supabaseRaceDb } from './qualifying.js';
 import { findTrack } from './sources/velocidrone.js';
 
 export async function runUpdate({ env = process.env, config = loadConfig(), store = createStore(env), raceDb = defaultRaceDb(env), registry, log = console.log } = {}) {
@@ -72,7 +72,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   // race tracks, only times set since the window opened. The full update still runs every 10 minutes.
   if (env.UPDATE_MODE === 'qualifying') {
     if (!raceDb) { log('Fast qualifying sync needs Supabase. Nothing to do.'); return { newEvents: 0, failures: 0, qualifying: null }; }
-    const qualifying = await runQualifying({ db: raceDb, source, config, now, rowsByTrack: new Map(), knownTracks: tracks, log });
+    const qualifying = await runQualifying({ db: raceDb, source, config, now, rowsByTrack: new Map(), knownTracks: tracks, models, log });
     log(`Fast qualifying sync: ${qualifying.updated} times changed.`);
     return { newEvents: 0, failures: 0, qualifying };
   }
@@ -102,7 +102,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
       id: t.id, name: info.name || t.name || `Track ${t.id}`, scenery: info.scenery || t.scenery || null,
       ...(t.raceMode ? { raceMode: t.raceMode } : {}), ...(t.official != null ? { official: t.official } : {}),
       ...(t.minPilots ? { minPilots: Number(t.minPilots) } : {}),
-      ...(t.classModelId ? { classModelId: t.classModelId, quadClass: classLabel(t.quadClass, models) } : {}),
+      ...(t.classModelId ? { classModelId: t.classModelId, quadClassId: String(t.quadClass), quadClass: classLabel(t.quadClass, models) } : {}),
     };
     // Same track, other options (laps, class, custom flag): a different leaderboard, so start a new baseline.
     track.filterKey = [track.raceMode ?? config.raceMode ?? 6, (track.official ?? config.officialTracks ?? true) ? 1 : 0, track.classModelId ?? 0].join('|');
@@ -143,7 +143,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
       updatedAt: now,
     };
     writes[`track:${t.id}`] = { summary, rows };
-    rowsByTrack.set(Number(t.id), rows);
+    rowsByTrack.set(specKey(track, config), rows);
     boards.push({ track: summary, rows });
     log(`${track.name}: ${rows.length} pilots, ${prev ? events.length + ' new results' : 'baseline saved'}`);
   }
@@ -160,7 +160,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   // Races with automatic qualifying: only while their window is open (plus one final read).
   let qualifying = null;
   if (raceDb) {
-    try { qualifying = await runQualifying({ db: raceDb, source, config, now, rowsByTrack, knownTracks: tracks, log }); } catch (e) { log(`! Qualifying sync: ${e.message}`); }
+    try { qualifying = await runQualifying({ db: raceDb, source, config, now, rowsByTrack, knownTracks: tracks, models, log }); } catch (e) { log(`! Qualifying sync: ${e.message}`); }
   }
 
   // Achievement log: note new badges and badges no longer held.
