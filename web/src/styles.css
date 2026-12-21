@@ -433,3 +433,4 @@ tr.me-row td:first-child, .bracket-row.me-row, .heat-line.me-row { box-shadow: i
 .countdown.small span { font-size: 8.5px; letter-spacing: .14em; }
 .card-left { display: flex; align-items: center; }
 .tt-ends .ticker { color: var(--cyan); }
+.track-howto-list { margin: 6px 0 4px; padding-left: 18px; }

@@ -105,8 +105,12 @@ export default function EventPage() {
             </div>
           )}
           <QualifyingBanner event={event} />
-          {customTrack && <CustomTrackHowTo name={event.trackName} id={event.trackId} />}
-          {event.format === 'time_trial' && event.settings?.track2?.official === false && <CustomTrackHowTo name={event.settings.track2.name} id={event.settings.track2.id} />}
+          {event.format === 'time_trial' && event.settings?.track2
+            ? <CustomTrackHowTo tracks={[
+              { id: event.trackId, name: event.trackName, custom: customTrack },
+              { id: event.settings.track2.id, name: event.settings.track2.name, custom: event.settings.track2.official === false || (meta.data?.tracks || []).some((t) => String(t.id) === String(event.settings.track2.id) && t.official === false) },
+            ]} />
+            : customTrack && <CustomTrackHowTo name={event.trackName} id={event.trackId} />}
         </div>
         <div style={{ display: 'grid', gap: 12, justifyItems: 'end' }}>
           {event.status === 'open' && <Countdown to={event.startsAt} />}

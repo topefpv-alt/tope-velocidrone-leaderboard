@@ -1,14 +1,31 @@
-/** How a pilot gets a custom (user-made) track into VelociDrone before flying it. */
-export function CustomTrackHowTo({ name, id }) {
+/**
+ * How to get a race's tracks in VelociDrone. Custom (user-made) tracks have to be
+ * downloaded first; official ones are already in the game.
+ * Either { name, id } for one custom track, or tracks: [{ name, id, custom }].
+ */
+export function CustomTrackHowTo({ name, id, tracks }) {
+  const list = tracks || [{ name, id, custom: true }];
+  const custom = list.filter((t) => t.custom);
+  if (!custom.length) return null;
+  const names = custom.map((t) => t.name || 'the track');
   return (
     <div className="help-card">
-      <b>{name ? `${name} is a custom track.` : 'This is a custom track.'}</b> Download it in VelociDrone before you fly:
+      {list.length > 1 ? (
+        <>
+          <b>This race has {list.length} tracks.</b>
+          <ul className="track-howto-list">
+            {list.map((t) => (
+              <li key={t.id}><b>{t.name || `Track ${t.id}`}</b>{t.id ? <> <code>{t.id}</code></> : null}: {t.custom ? 'custom track, download it (steps below)' : 'official track, already in VelociDrone'}</li>
+            ))}
+          </ul>
+        </>
+      ) : <><b>{names[0] !== 'the track' ? `${names[0]} is a custom track.` : 'This is a custom track.'}</b> Download it in VelociDrone before you fly:</>}
       <ol>
         <li>Open <b>Track Manager</b>.</li>
-        <li>Search for <b>{name || 'the track name'}</b>{id ? <> (online id <code>{id}</code>)</> : null}.</li>
-        <li>Press <b>Download</b>. It then shows up with all the other maps, ready to fly.</li>
+        <li>Search for {custom.map((t, i) => <span key={t.id}>{i ? ' and ' : ''}<b>{t.name || 'the track name'}</b>{t.id ? <> (online id <code>{t.id}</code>)</> : null}</span>)}.</li>
+        <li>Press <b>Download</b>{custom.length > 1 ? ' on each' : ''}. {custom.length > 1 ? 'They then show up' : 'It then shows up'} with all the other maps, ready to fly.</li>
       </ol>
-      <span className="dim">Fly it online so your laps reach its leaderboard.</span>
+      <span className="dim">Fly online so your laps reach the leaderboard.</span>
     </div>
   );
 }
