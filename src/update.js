@@ -60,6 +60,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
       else if (rows) log('Every leaderboard track is removed: using config/tracks.json until an admin restores one.');
     } catch (e) { log(`! Leaderboard tracks: ${e.message}. Using config/tracks.json.`); }
   }
+  if (source.getModels) log(`Quad list: ${models.length} quads in ${new Set(models.map((m) => m.quadClass).filter((c) => c != null)).size} classes.`);
   const tracks = resolveTracks(trackList, trackInfo, source.name, log, models);
   if (seed && source.name !== 'mock' && tracks.length) {
     try {
