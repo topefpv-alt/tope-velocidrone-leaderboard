@@ -11,6 +11,7 @@ import { raceView } from '../league.js';
 import { toLeagueInput as toLocal, fromLeagueInput, leagueClock } from '../lib.js';
 import { TrackIdHelp } from '../components/TrackIdHelp.jsx';
 import { OPEN, classTitle, raceClassId, trackClassId } from '../classes.js';
+import { ClassTag } from '../components/ClassTag.jsx';
 const SETTING_FIELDS = {
   bump_up: [['bracketSize', 'Pilots per bracket', 2, 8], ['bumpCount', 'Bump up from each bracket', 1, 6], ['heatsPerBracket', 'Heats per bracket', 1, 6]],
   single_elim: [['heatSize', 'Pilots per heat', 2, 8], ['advanceCount', 'Advance from each heat', 1, 6]],
@@ -198,10 +199,10 @@ export default function AdminEvent() {
           <label className="field">Quad class
             <select value={form.quadClass || OPEN} onChange={(e) => set('quadClass', e.target.value)}>
               <option value={OPEN}>Open class (any quad)</option>
-              {(data.data.classes || []).map((c) => <option key={c.id} value={c.id}>{classTitle(c.id)}: {c.quads.slice(0, 3).join(', ')}{c.quads.length > 3 ? ` +${c.quads.length - 3} more` : ''}</option>)}
+              {(data.data.classes || []).map((c) => <option key={c.id} value={c.id}>{classTitle(c.id)}</option>)}
               {form.quadClass && form.quadClass !== OPEN && !(data.data.classes || []).some((c) => c.id === form.quadClass) && <option value={form.quadClass}>{classTitle(form.quadClass)}</option>}
             </select>
-            <span className="hint">Which quads pilots fly. Qualifying and time trials only read laps set with this class. <Link className="link" to="/classes" target="_blank">See the classes</Link></span>
+            <span className="hint">Which quads pilots fly. Qualifying and time trials only read laps set with this class. <ClassTag id={form.quadClass === OPEN ? null : form.quadClass} small /> click to see its quads.</span>
           </label>
           <div style={{ gridColumn: '1 / -1' }}><TrackIdHelp open={!!form.trackOther} /></div>
           {form.format !== 'time_trial' && (

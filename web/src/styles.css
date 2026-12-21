@@ -413,3 +413,7 @@ tr.me-row td:first-child, .bracket-row.me-row, .heat-line.me-row { box-shadow: i
 .class-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .class-quads { margin: 0; padding-left: 18px; columns: 2; column-gap: 18px; font-size: 13.5px; color: var(--muted); }
 .class-quads li { break-inside: avoid; }
+.class-tag { cursor: pointer; }
+.class-tag .class-q { display: inline-block; margin-left: 3px; opacity: .7; }
+.class-tag:hover, .class-tag:focus { filter: brightness(1.25); outline: none; }
+.race-class { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }

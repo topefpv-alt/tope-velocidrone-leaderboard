@@ -210,12 +210,10 @@ function withClass(t, models, sourceName, log) {
   return { ...t, classModelId: m.id };
 }
 
-/** VelociDrone numbers its quad classes: "Class 9 (TBS Spec)" reads better than "9". */
-export function classLabel(cls, models = []) {
+/** VelociDrone numbers its quad classes: shown as "Class 9". */
+export function classLabel(cls) {
   if (!cls) return null;
-  const names = models.filter((m) => normName(m.quadClass) === normName(cls)).map((m) => m.name);
-  const base = /^\d+$/.test(String(cls)) ? `Class ${cls}` : String(cls);
-  return names.length ? `${base} (${names.slice(0, 2).join(', ')}${names.length > 2 ? '…' : ''})` : base;
+  return /^\d+$/.test(String(cls)) ? `Class ${cls}` : String(cls);
 }
 
 export function describeClasses(models) {

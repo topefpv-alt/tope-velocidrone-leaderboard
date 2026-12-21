@@ -1,30 +1,56 @@
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { classTitle, useClasses } from '../classes.js';
 
-/** "Open class" / "Class 1" tag that links to the class list. */
-export function ClassTag({ id, small, link = true }) {
-  const cls = `class-tag ${id ? 'limited' : 'open'} ${small ? 'small' : ''}`;
-  // Inside a card that is itself a link: a plain tag (links can't hold links).
-  if (!link) return <span className={cls}>{classTitle(id)}</span>;
-  return (
-    <Link to={id ? `/classes#class-${id}` : '/classes'} className={cls} title={id ? `Only quads in ${classTitle(id)}: see the list` : 'Any quad'}>
-      {classTitle(id)}
-    </Link>
+/** Window listing the quads of one class (or explaining Open class). */
+export function ClassHelp({ id, onClose }) {
+  const { loading, quadsOf } = useClasses();
+  const quads = id ? quadsOf(id) : [];
+  return createPortal(
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" role="dialog" aria-label={classTitle(id)} onClick={(e) => e.stopPropagation()}>
+        <h3>{classTitle(id)}</h3>
+        {!id ? <p className="muted">Any quad in VelociDrone counts. Your fastest lap counts, whatever you flew.</p>
+          : loading ? <p className="dim">Loading…</p>
+            : quads.length ? (
+              <>
+                <p className="muted small">Only these quads count. Pick one of them in VelociDrone before you fly.</p>
+                <ul className="class-quads">{quads.map((q) => <li key={q}>{q}</li>)}</ul>
+              </>
+            ) : <p className="muted">The quad list for this class appears after the next leaderboard update.</p>}
+        <div className="row" style={{ marginTop: 16 }}>
+          <Link className="link small" to="/classes" onClick={onClose}>All quad classes</Link>
+          <span className="spacer" />
+          <button className="btn small" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
-/** On a race page: which quads to fly, with a few of the class's quads named. */
+/** "Open class" / "Class 1" tag: click it to see which quads count. */
+export function ClassTag({ id, small }) {
+  const [open, setOpen] = useState(false);
+  const show = (e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); };
+  return (
+    <>
+      <span role="button" tabIndex={0} className={`class-tag ${id ? 'limited' : 'open'} ${small ? 'small' : ''}`}
+        title="Which quads count? Click to see" onClick={show} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && show(e)}>
+        {classTitle(id)} <span className="class-q">?</span>
+      </span>
+      {open && <ClassHelp id={id} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** On a race page: which quads to fly. */
 export function RaceClass({ id }) {
-  const { quadsOf } = useClasses();
-  const quads = id ? quadsOf(id) : [];
   return (
     <div className="race-class">
       <span className="dim small">Quads</span> <ClassTag id={id} />{' '}
-      <span className="small">
-        {id
-          ? <>Only {classTitle(id)} quads count{quads.length ? <>: {quads.slice(0, 5).join(', ')}{quads.length > 5 && <> and <Link className="link" to={`/classes#class-${id}`}>{quads.length - 5} more</Link></>}</> : <> (<Link className="link" to={`/classes#class-${id}`}>see the list</Link>)</>}.</>
-          : 'Any quad counts.'}
-      </span>
+      <span className="small muted">{id ? `Only ${classTitle(id)} quads count. Click the tag to see them.` : 'Any quad counts.'}</span>
     </div>
   );
 }

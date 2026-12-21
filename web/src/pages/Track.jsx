@@ -31,7 +31,7 @@ export default function Track() {
 
   return (
     <>
-      <div className="crumbs"><Link to="/tracks">Leaderboards</Link>{t.scenery ? <> / {t.scenery}</> : null} · {t.raceModeLabel || '3 laps'} · <ClassTag id={trackClassId(t)} />{trackClassId(t) ? ' only' : ' (any quad)'}{t.official === false ? ` · custom track, online id ${t.id}` : ` · track id ${t.id}`}</div>
+      <div className="crumbs"><Link to="/tracks">Leaderboards</Link>{t.scenery ? <> / {t.scenery}</> : null} · {t.raceModeLabel || '3 laps'} · <ClassTag id={trackClassId(t)} />{t.official === false ? ` · custom track, online id ${t.id}` : ` · track id ${t.id}`}</div>
       <div className="event-hero">
         <div>
           <h1>{t.name}</h1>

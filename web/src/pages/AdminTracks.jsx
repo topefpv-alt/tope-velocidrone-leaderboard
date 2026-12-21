@@ -1,3 +1,5 @@
+import { classTitle } from '../classes.js';
+import { ClassTag } from '../components/ClassTag.jsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
@@ -25,12 +27,7 @@ export default function AdminTracks() {
   const officialList = (catalog.data?.tracks || []).map(([id, t]) => ({ id: Number(id), name: t.name, scenery: t.scenery }));
   const models = catalog.data?.models || [];
   const classes = [...new Set(models.map((m) => m.quadClass).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
-  // VelociDrone numbers its classes, so name each by a few of its quads.
-  const classLabel = (c) => {
-    const names = models.filter((m) => m.quadClass === c).map((m) => m.name);
-    const base = /^\d+$/.test(String(c)) ? `Class ${c}` : String(c);
-    return names.length ? `${base}: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` +${names.length - 4} more` : ''}` : base;
-  };
+  const classLabel = (c) => classTitle(c);
   const run = (p, msg) => { setError(null); setInfo(null); return p.then(() => { setInfo(msg); setEditing(null); list.reload(); }, (e) => { setError(e); throw e; }); };
   const tracks = list.data || [];
   const onBoard = tracks.filter((t) => !t.removed_at);
@@ -59,7 +56,7 @@ export default function AdminTracks() {
                 <td><Link className="link" to={`/tracks/${t.track_id}`}><b>{t.name}</b></Link> <span className="dim small">#{t.track_id}</span>{t.min_pilots > 0 && <div className="dim small">Badges once {t.min_pilots} FRL pilots have a time</div>}</td>
                 <td>{t.official ? 'Official' : 'Custom'}</td>
                 <td>{modeLabel(t.race_mode)}</td>
-                <td>{t.quad_class ? classLabel(t.quad_class) : 'Open (all quads)'}</td>
+                <td><ClassTag id={t.quad_class || null} small /></td>
                 <td className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
                   <button className="btn ghost small" onClick={() => setEditing(t.track_id)}>Edit</button>
                   {auth.admin && (
@@ -154,7 +151,7 @@ function TrackForm({ initial, classes, classLabel = String, officialList, editin
         <label className="field">Quad class
           <select value={v.quad_class} onChange={(e) => set('quad_class', e.target.value)}>
             <option value="">Open class (all quads)</option>
-            {classOptions.map((c) => <option key={c} value={c}>{classLabel(c)} only</option>)}
+            {classOptions.map((c) => <option key={c} value={c}>{classLabel(c)}</option>)}
           </select>
           {!classes.length && <span className="hint">VelociDrone's class list appears here after the next leaderboard update.</span>}
         </label>

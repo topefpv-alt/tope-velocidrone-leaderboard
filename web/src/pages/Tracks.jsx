@@ -30,7 +30,7 @@ export function TrackCard({ t }) {
           </div>
         </>
       ) : <div className="muted">No times yet</div>}
-      <div className="meta"><span>{t.entries} pilots</span><span>{t.raceModeLabel || '3 laps'}</span><ClassTag id={trackClassId(t)} small link={false} />{t.lastChange && <span>Active <Rel iso={t.lastChange} /></span>}</div>
+      <div className="meta"><span>{t.entries} pilots</span><span>{t.raceModeLabel || '3 laps'}</span><ClassTag id={trackClassId(t)} small />{t.lastChange && <span>Active <Rel iso={t.lastChange} /></span>}</div>
     </Link>
   );
 }
