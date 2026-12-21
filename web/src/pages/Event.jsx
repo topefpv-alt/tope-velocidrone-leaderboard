@@ -83,7 +83,7 @@ export default function EventPage() {
           <p className="lead">{event.description || fmt?.blurb}</p>
           <RaceClass id={raceClassId(event, meta.data?.tracks || [])} />
           <p className="dim small" style={{ marginTop: 8 }}>
-            {fmt?.label}{event.trackName ? ` · ${event.trackId ? event.trackName : 'Track TBA'}` : ''}
+            {fmt?.label}{event.trackName ? ` · ${event.trackId ? event.trackName : 'Track TBA'}` : ''}{event.format === 'time_trial' && event.settings?.track2 ? ` + ${event.settings.track2.name || 'Track ' + event.settings.track2.id} (placing by the sum of both times)` : ''}
             {event.format === 'bump_up' && ` · brackets of ${s.bracketSize}, top ${s.bumpCount} bump up, ${s.heatsPerBracket} heats each`}
             {event.format === 'single_elim' && ` · heats of ${s.heatSize}, top ${s.advanceCount} advance`}
             {event.format === 'points' && ` · ${s.rounds} rounds, heats of ${s.heatSize}`}
@@ -106,6 +106,7 @@ export default function EventPage() {
           )}
           <QualifyingBanner event={event} />
           {customTrack && <CustomTrackHowTo name={event.trackName} id={event.trackId} />}
+          {event.format === 'time_trial' && event.settings?.track2?.official === false && <CustomTrackHowTo name={event.settings.track2.name} id={event.settings.track2.id} />}
         </div>
         <div style={{ display: 'grid', gap: 12, justifyItems: 'end' }}>
           {event.status === 'open' && <Countdown to={event.startsAt} />}
@@ -174,7 +175,14 @@ export default function EventPage() {
 }
 
 function Standings({ event, built, name, country, teamById, meId, relay }) {
-  const rows = built.standings;
+  // Two-track time trial: each track's time, total = sum. Pilots with one track come next.
+  const two = event.format === 'time_trial' && event.settings?.track2;
+  const per = event.qualifyingStatus?.trackTimes || {};
+  const partial = (id) => (per[id] || []).filter((t) => t != null);
+  const rows = two
+    ? [...built.standings.filter((r) => r.time != null), ...built.standings.filter((r) => r.time == null)
+      .sort((a, b) => partial(b.pilotId).length - partial(a.pilotId).length || partial(a.pilotId).reduce((x, y) => x + y, 0) - partial(b.pilotId).reduce((x, y) => x + y, 0))]
+    : built.standings;
   if (!rows.length) return <div className="notice">No standings yet.</div>;
   const podium = built.complete ? rows.slice(0, 3) : [];
   const teamOf = (pid) => teamById.get(event.pilots.find((p) => p.id === pid)?.team);
@@ -195,7 +203,7 @@ function Standings({ event, built, name, country, teamById, meId, relay }) {
       {!built.complete && <p className="dim small">Provisional: the race isn't finished yet.</p>}
       <div className="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>{relay ? 'Team' : 'Pilot'}</th>{!relay && <th className="hide-sm">Team</th>}{event.format === 'bump_up' && <th>Bracket</th>}{['single_elim', 'double_elim'].includes(event.format) && <th>Out in</th>}<th className="num">{event.format === 'time_trial' ? 'Time' : 'Points'}</th></tr></thead>
+          <thead><tr><th>#</th><th>{relay ? 'Team' : 'Pilot'}</th>{!relay && <th className="hide-sm">Team</th>}{event.format === 'bump_up' && <th>Bracket</th>}{['single_elim', 'double_elim'].includes(event.format) && <th>Out in</th>}{two && <><th className="num hide-sm">{event.trackName || 'Track 1'}</th><th className="num hide-sm">{two.name || 'Track 2'}</th></>}<th className="num">{event.format === 'time_trial' ? (two ? 'Total' : 'Time') : 'Points'}</th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.pilotId} className={`${i === 0 && built.complete ? 'podium-1' : ''} ${meId && r.pilotId === meId ? 'me-row' : ''}`}>
@@ -204,7 +212,8 @@ function Standings({ event, built, name, country, teamById, meId, relay }) {
                 {!relay && <td className="hide-sm"><TeamTag team={teamOf(r.pilotId)} /></td>}
                 {event.format === 'bump_up' && <td className="mono">{r.bracket || '—'}</td>}
                 {['single_elim', 'double_elim'].includes(event.format) && <td className="muted">{r.round === 'Final' ? 'Final' : r.round}</td>}
-                <td className="num mono">{event.format === 'time_trial' ? (r.time != null ? <TimeGap plain s={r.time} gap={r.time - rows[0].time} /> : <NoTime event={event} />) : r.points ?? '—'}</td>
+                {two && [0, 1].map((k) => <td key={k} className="num mono hide-sm">{per[r.pilotId]?.[k] != null ? formatTime(per[r.pilotId][k]) : <span className="dim">—</span>}</td>)}
+                <td className="num mono">{event.format === 'time_trial' ? (r.time != null ? <TimeGap plain s={r.time} gap={r.time - rows[0].time} /> : <NoTime event={event} pilotId={r.pilotId} />) : r.points ?? '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -335,6 +344,7 @@ function QualifyingBanner({ event }) {
   const now = Date.now();
   const st = event.qualifyingStatus;
   const track = event.trackId ? event.trackName || 'the race track' : 'the race track (TBA)';
+  const trackText = event.format === 'time_trial' && event.settings?.track2 ? `${track} and ${event.settings.track2.name || 'the second track'}` : track;
   const tt = event.format === 'time_trial';
   const name = tt ? 'Time trial' : 'Qualifying';
   const lastRead = st?.lastSyncAt ? ` (last read ${leagueTime(st.lastSyncAt).replace(/^\w+ \d+ \w+, /, '')})` : '';
@@ -342,14 +352,14 @@ function QualifyingBanner({ event }) {
   let label, text, live = false;
   if (st?.done || now > Date.parse(q.closesAt)) {
     label = st?.done ? `${name} closed: results final` : `${name} closed`;
-    text = `Laps set on ${track} from ${leagueTime(q.opensAt)} to ${leagueTime(q.closesAt)} counted.${st?.done ? '' : ' The last read of the leaderboard is still to come.'}`;
+    text = `Laps set on ${trackText} from ${leagueTime(q.opensAt)} to ${leagueTime(q.closesAt)} counted.${st?.done ? '' : ' The last read of the leaderboard is still to come.'}`;
   } else if (now < Date.parse(q.opensAt)) {
     label = `${name} opens soon`;
-    text = `Fly ${track} between ${leagueTime(q.opensAt)} and ${leagueTime(q.closesAt)}. Your best lap in that window is your ${tt ? 'time; the fastest wins' : 'seed'}.${join}`;
+    text = `Fly ${trackText} between ${leagueTime(q.opensAt)} and ${leagueTime(q.closesAt)}. ${trackText !== track ? 'Your best lap on each track in that window counts; the lowest total wins' : `Your best lap in that window is your ${tt ? 'time; the fastest wins' : 'seed'}`}.${join}`;
   } else {
     live = true;
     label = `${name} open`;
-    text = `Fly ${track} until ${leagueTime(q.closesAt)}. Times come from the VelociDrone leaderboard about every minute${lastRead}. Set your VelociDrone name on your profile so your laps are matched.${join}`;
+    text = `Fly ${trackText} until ${leagueTime(q.closesAt)}. Times come from the VelociDrone leaderboard about every minute${lastRead}. Set your VelociDrone name on your profile so your laps are matched.${join}`;
   }
   const waiting = now < Date.parse(q.opensAt);
   const ticking = !st?.done && now <= Date.parse(q.closesAt);
@@ -363,9 +373,11 @@ function QualifyingBanner({ event }) {
 }
 
 /** Why a pilot has no time: with automatic qualifying, only laps set inside the window count. */
-function NoTime({ event }) {
+function NoTime({ event, pilotId }) {
   const q = event.settings?.qualifying;
   if (!q?.sync) return '—';
+  const per = pilotId && event.settings?.track2 ? event.qualifyingStatus?.trackTimes?.[pilotId] : null;
+  if (per?.some((t) => t != null)) return <span className="dim small" title="A total needs a lap on both tracks">One track only</span>;
   const started = Date.now() >= Date.parse(q.opensAt);
   return <span className="dim small" title="VelociDrone keeps one best lap per pilot. A lap only counts here if it was set inside the qualifying window, so a pilot whose older best is faster gets no time.">{started ? 'No lap in window' : 'Not open yet'}</span>;
 }

@@ -88,6 +88,40 @@ export function trackSpec(ev, trackId, knownTracks = [], models = []) {
 /** Same key for the same VelociDrone leaderboard (track, laps, custom flag, quad class). */
 export const specKey = (spec, config = {}) => [Number(spec.id), spec.raceMode ?? config.raceMode ?? 6, (spec.official ?? config.officialTracks ?? true) ? 1 : 0, spec.classModelId ?? 0].join('|');
 
+/** The race's tracks: its own, plus a time trial's second track (settings.track2). */
+export function raceTracks(ev) {
+  const out = [];
+  const id1 = Number(ev.trackId);
+  if (Number.isInteger(id1) && id1 > 0) out.push({ id: id1, ev });
+  const t2 = ev.format === 'time_trial' ? ev.settings?.track2 : null;
+  const id2 = Number(t2?.id);
+  if (out.length && Number.isInteger(id2) && id2 > 0 && id2 !== id1) {
+    // The second track as if it were the race's own track (name and custom flag).
+    out.push({ id: id2, ev: { ...ev, trackName: t2.name || null, settings: { ...ev.settings, trackOfficial: typeof t2.official === 'boolean' ? t2.official : undefined } } });
+  }
+  return out;
+}
+
+/**
+ * In-window laps for one track, keeping a lap seen inside the window when the pilot
+ * beat it after the close (VelociDrone only keeps their newest best).
+ */
+export function windowTimes(entries, rows, q, { prevTime, prevAt }) {
+  const times = pickTimes(entries, rows, q);
+  const latest = new Map(rows.map((r) => [norm(r.pilot), r]));
+  const opens = Date.parse(q.opensAt);
+  const closes = Date.parse(q.closesAt);
+  for (const e of entries) {
+    const before = prevTime(e);
+    const seenAt = prevAt(e);
+    if (times.has(e.id) || before == null || !seenAt) continue;
+    const at = Date.parse(seenAt);
+    const now = latest.get(norm(e.vdName)) || latest.get(norm(e.name));
+    if (at >= opens && at <= closes && now && Date.parse(now.setAt) > closes) times.set(e.id, { time: before, setAt: seenAt });
+  }
+  return times;
+}
+
 /**
  * db: { qualifyingEvents(), setSeed(entryId, time), saveStatus(eventId, status) }
  * rowsByTrack: Map leaderboard key (specKey) -> rows already fetched by the update job this run.
@@ -102,58 +136,69 @@ export async function runQualifying({ db, source, config, now, rowsByTrack = new
   for (const ev of events) {
     const state = qualifyingState(ev, now);
     if (state !== 'open' && state !== 'closing') continue;
-    const trackId = Number(ev.trackId);
-    if (!Number.isInteger(trackId) || trackId <= 0) { log(`! Qualifying "${ev.name}" is open but the track is TBA: no times read until a race manager picks the track.`); continue; }
-    const spec = trackSpec(ev, trackId, knownTracks, models);
-    if (spec.classMissing) { log(`! Qualifying "${ev.name}": no VelociDrone quad class "${spec.classMissing}" in the quad list. Skipping until it is fixed.`); continue; }
-    const key = specKey(spec, config);
-    let rows = rowsByTrack.get(key);
-    if (!rows) {
-      if (extra >= MAX_EXTRA_TRACKS) { log(`Qualifying "${ev.name}": too many extra tracks this run, next time.`); continue; }
-      extra++;
-      try {
-        // Only rows changed since qualifying opened: fewer rows, same answer.
-        rows = await source.getLeaderboard(spec, config, { createdAfter: ev.settings.qualifying.opensAt });
-        rowsByTrack.set(key, rows);
-      } catch (e) {
-        log(`Qualifying "${ev.name}": leaderboard failed (${e.message}), trying again next run.`);
-        continue;
-      }
-    }
     const q = ev.settings.qualifying;
+    // A time trial can run on two tracks: placing goes by the sum of both times.
+    const tracks = raceTracks(ev);
+    if (!tracks.length) { log(`! Qualifying "${ev.name}" is open but the track is TBA: no times read until a race manager picks the track.`); continue; }
+    const boards = [];
+    let skip = false;
+    for (const t of tracks) {
+      const spec = trackSpec(t.ev, t.id, knownTracks, models);
+      if (spec.classMissing) { log(`! Qualifying "${ev.name}": no VelociDrone quad class "${spec.classMissing}" in the quad list. Skipping until it is fixed.`); skip = true; break; }
+      const key = specKey(spec, config);
+      let rows = rowsByTrack.get(key);
+      if (!rows) {
+        if (extra >= MAX_EXTRA_TRACKS) { log(`Qualifying "${ev.name}": too many extra tracks this run, next time.`); skip = true; break; }
+        extra++;
+        try {
+          // Only rows changed since qualifying opened: fewer rows, same answer.
+          rows = await source.getLeaderboard(spec, config, { createdAfter: q.opensAt });
+          rowsByTrack.set(key, rows);
+        } catch (e) {
+          log(`Qualifying "${ev.name}": leaderboard ${spec.name} failed (${e.message}), trying again next run.`);
+          skip = true; break;
+        }
+      }
+      boards.push(rows);
+    }
+    if (skip) continue;
     // Open time trials: every registered pilot with a lap in the window joins by themselves.
     if (q.autoJoin && db.registeredProfiles && db.addEntries) {
       try {
         profiles ??= await db.registeredProfiles();
-        const added = await autoJoin(ev, rows, q, profiles, db);
+        const added = await autoJoin(ev, boards.flat(), q, profiles, db);
         if (added) log(`Time trial "${ev.name}": ${added} pilot${added > 1 ? 's' : ''} joined with a lap in the window.`);
       } catch (e) { log(`Time trial "${ev.name}": couldn't add pilots (${e.message}).`); }
     }
-    const times = pickTimes(ev.entries, rows, q);
-    // A pilot who beat their in-window lap after the close (before this last read) still
-    // keeps the lap we saw inside the window: VelociDrone only keeps their newest best.
-    const seen = ev.qualifyingStatus?.laps || {};
-    const latest = new Map(rows.map((r) => [norm(r.pilot), r]));
-    const closes = Date.parse(q.closesAt);
-    const kept = new Map();
-    for (const e of ev.entries) {
-      if (times.has(e.id) || e.seedTime == null || !seen[e.id]) continue;
-      const at = Date.parse(seen[e.id]);
-      const now = latest.get(norm(e.vdName)) || latest.get(norm(e.name));
-      if (at >= Date.parse(q.opensAt) && at <= closes && now && Date.parse(now.setAt) > closes) kept.set(e.id, { time: e.seedTime, setAt: seen[e.id] });
-    }
-    for (const [id, t] of kept) times.set(id, t);
+    const st = ev.qualifyingStatus || {};
+    const two = boards.length > 1;
+    // Per track: the lap seen before, so a lap beaten after the close still counts.
+    const perTrack = boards.map((rows, i) => windowTimes(ev.entries, rows, q, {
+      prevTime: (e) => (two ? st.trackTimes?.[e.id]?.[i] ?? null : e.seedTime ?? null),
+      prevAt: (e) => (two ? st.lapsByTrack?.[i]?.[e.id] : st.laps?.[e.id]),
+    }));
     // The sync owns the times of this race: a pilot with no lap inside the window
-    // has no time, even if their older best on the track is faster.
+    // has no time, even if their older best on the track is faster. With two tracks
+    // a pilot needs a lap on both for a total.
     let changed = 0;
+    let matched = 0;
     for (const e of ev.entries) {
-      const want = times.get(e.id)?.time ?? null;
+      const ts = perTrack.map((m) => m.get(e.id)?.time ?? null);
+      const want = ts.every((t) => t != null) ? Math.round(ts.reduce((a, b) => a + b, 0) * 1000) / 1000 : null;
+      if (want != null) matched++;
       if (want !== (e.seedTime ?? null)) { await db.setSeed(e.id, want); changed++; }
     }
     updated += changed;
-    const laps = Object.fromEntries([...times].map(([id, t]) => [id, t.setAt]));
-    await db.saveStatus(ev.id, { lastSyncAt: now, matched: times.size, laps, ...(state === 'closing' ? { done: true, doneAt: now } : {}) });
-    log(`Qualifying "${ev.name}": ${times.size} of ${ev.entries.length} pilots have a lap in the window, ${changed} updated${state === 'closing' ? '; window closed, sync finished' : ''}.`);
+    const lapsOf = (m) => Object.fromEntries([...m].map(([id, t]) => [id, t.setAt]));
+    await db.saveStatus(ev.id, {
+      lastSyncAt: now, matched, laps: lapsOf(perTrack[0]),
+      ...(two ? {
+        lapsByTrack: perTrack.map(lapsOf),
+        trackTimes: Object.fromEntries(ev.entries.map((e) => [e.id, perTrack.map((m) => m.get(e.id)?.time ?? null)]).filter(([, ts]) => ts.some((t) => t != null))),
+      } : {}),
+      ...(state === 'closing' ? { done: true, doneAt: now } : {}),
+    });
+    log(`Qualifying "${ev.name}": ${matched} of ${ev.entries.length} pilots have ${two ? 'laps on both tracks' : 'a lap'} in the window, ${changed} updated${state === 'closing' ? '; window closed, sync finished' : ''}.`);
   }
   return { updated };
 }
@@ -192,7 +237,7 @@ export function supabaseRaceDb(url, key, fetchImpl = fetch) {
         {}, 'read races',
       );
       return rows.map((r) => ({
-        id: r.id, name: r.name, trackId: r.track_id, trackName: r.track_name, settings: r.settings || {}, qualifyingStatus: r.qualifying_status || null,
+        id: r.id, name: r.name, format: r.format, trackId: r.track_id, trackName: r.track_name, settings: r.settings || {}, qualifyingStatus: r.qualifying_status || null,
         entries: (r.event_pilots || []).map((p) => ({ id: p.id, profileId: p.profile_id || null, name: p.name, vdName: p.profiles?.velocidrone_name || null, seedTime: p.seed_time == null ? null : Number(p.seed_time) })),
       }));
     },

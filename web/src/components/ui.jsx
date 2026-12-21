@@ -50,12 +50,12 @@ export function Search({ value, onChange, placeholder = 'Find a pilot' }) {
   return <input className="search" type="search" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-label={placeholder} />;
 }
 
-export function Countdown({ to }) {
+export function Countdown({ to, small = false }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   let ms = Math.max(0, Date.parse(to) - now);
   const parts = [['Days', 864e5], ['Hrs', 36e5], ['Min', 6e4], ['Sec', 1e3]].map(([l, u]) => { const v = Math.floor(ms / u); ms -= v * u; return [l, v]; });
-  return <div className="countdown">{parts.map(([l, v]) => <div key={l}><b>{String(v).padStart(2, '0')}</b><span>{l}</span></div>)}</div>;
+  return <div className={`countdown ${small ? 'small' : ''}`}>{parts.map(([l, v]) => <div key={l}><b>{String(v).padStart(2, '0')}</b><span>{l}</span></div>)}</div>;
 }
 
 /** Small live countdown text: "4d 03:12:09", "12:09", or "now". */

@@ -207,13 +207,16 @@ export function timeTrialGates(events, now = Date.now()) {
     if (ev.format !== 'time_trial' || ev.status === 'draft' || ev.status === 'cancelled' || ev.trackId == null) continue;
     const closes = ev.settings?.qualifying?.closesAt;
     const ended = closes ? Date.parse(closes) <= now : ev.status === 'finished';
-    const g = gates.get(String(ev.trackId)) || { locked: false, from: null };
-    if (!ended) g.locked = true;
-    else {
-      const end = new Date(closes || eventEnd(ev)).toISOString();
-      if (!g.from || end > g.from) g.from = end;
+    // A two-track time trial holds back both tracks.
+    for (const tid of [ev.trackId, ev.settings?.track2?.id].filter((x) => x != null)) {
+      const g = gates.get(String(tid)) || { locked: false, from: null };
+      if (!ended) g.locked = true;
+      else {
+        const end = new Date(closes || eventEnd(ev)).toISOString();
+        if (!g.from || end > g.from) g.from = end;
+      }
+      gates.set(String(tid), g);
     }
-    gates.set(String(ev.trackId), g);
   }
   return gates;
 }

@@ -3,7 +3,7 @@ import { useLeague } from '../league.js';
 import { dateTime, leagueClock, useSite } from '../lib.js';
 import { ClassTag } from '../components/ClassTag.jsx';
 import { raceClassId } from '../classes.js';
-import { ErrorBox, Loading, StatusBadge } from '../components/ui.jsx';
+import { ErrorBox, Loading, StatusBadge, Ticker } from '../components/ui.jsx';
 import { FORMATS, heatsStartAt } from '../../../engine/index.js';
 import { useAuth } from '../auth.jsx';
 
@@ -16,8 +16,11 @@ export function EventCard({ e, league, metaTracks = [] }) {
     <Link to={`/events/${e.id}`} className={`card hover event-card ${e.status === 'live' ? 'glow' : ''}`}>
       <div className="row"><StatusBadge status={e.status} />{e.teamEvent && <span className="badge">Teams</span>}<span className="spacer" /><span className="date">{dateTime(e.startsAt)}</span></div>
       <div className="title">{e.name}</div>
-      <div className="muted small">{FORMATS[e.format]?.label}{e.trackName ? ` · ${e.trackId ? e.trackName : 'Track TBA'}` : ''} <ClassTag id={raceClassId(e, metaTracks)} small /></div>
+      <div className="muted small">{FORMATS[e.format]?.label}{e.trackName ? ` · ${e.trackId ? e.trackName : 'Track TBA'}` : ''}{e.format === 'time_trial' && e.settings?.track2 ? ` + ${e.settings.track2.name}` : ''} <ClassTag id={raceClassId(e, metaTracks)} small /></div>
       {e.description && <div className="muted">{e.description}</div>}
+      {e.format === 'time_trial' && e.settings?.qualifying?.closesAt && e.status !== 'finished' && Date.parse(e.settings.qualifying.closesAt) > Date.now() && (
+        <div className="small tt-ends">Ends <b>{dateTime(e.settings.qualifying.closesAt)}</b> · <Ticker to={e.settings.qualifying.closesAt} done="ended" /> left</div>
+      )}
       {q && e.status !== 'finished' && <div className="small">Qualifying {leagueClock(Date.parse(q.opensAt))}–{leagueClock(Date.parse(q.closesAt))} · heats from {leagueClock(heatsStartAt(e))}</div>}
       <div className="foot-row">
         <span>{e.pilots.length} pilots</span>

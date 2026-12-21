@@ -427,3 +427,9 @@ tr.me-row td:first-child, .bracket-row.me-row, .heat-line.me-row { box-shadow: i
 .card-times { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .035); border: 1px solid var(--line); font-size: 13.5px; }
 .card-times small { display: inline-block; width: 78px; font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
 .card-times .dim { white-space: nowrap; }
+.countdown.small { gap: 5px; }
+.countdown.small div { padding: 4px 7px; min-width: 42px; border-radius: 7px; }
+.countdown.small b { font-size: 15px; }
+.countdown.small span { font-size: 8.5px; letter-spacing: .14em; }
+.card-left { display: flex; align-items: center; }
+.tt-ends .ticker { color: var(--cyan); }

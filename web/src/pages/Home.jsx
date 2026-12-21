@@ -51,13 +51,14 @@ export default function Home() {
                   <div className="row"><StatusBadge status="live" /><span className="spacer" /><ClassTag id={raceClassId(live, tracks)} small /></div>
                   <div className="title">{live.name}</div>
                   <div className="card-facts">
-                    <span>{live.trackId ? live.trackName : 'Track TBA'}</span>
+                    <span>{live.trackId ? live.trackName : 'Track TBA'}{live.format === 'time_trial' && live.settings?.track2 ? ` + ${live.settings.track2.name}` : ''}</span>
                     <span>{live.pilots.length} pilots</span>
                   </div>
                   {ends ? (
                     <div className="card-times">
                       <div><small>Started</small>{dateTime(live.startsAt)}</div>
-                      <div><small>Ends</small><b>{dateTime(ends)}</b> <span className="dim">· <Rel iso={ends} /></span></div>
+                      <div><small>Ends</small><b>{dateTime(ends)}</b></div>
+                      <div className="card-left"><small>Time left</small><Countdown to={ends} small /></div>
                     </div>
                   ) : <div className="card-times"><div><small>Started</small>{dateTime(live.startsAt)}</div></div>}
                   <div className="foot-row">{live.format === 'time_trial' ? 'See the times →' : 'Watch the bracket →'}</div>
@@ -69,7 +70,7 @@ export default function Home() {
                 <div className="row"><StatusBadge status="open" /><span className="spacer" /><ClassTag id={raceClassId(next, tracks)} small /></div>
                 <div className="date">{dateTime(next.startsAt)}</div>
                 <div className="title">{next.name}</div>
-                <div className="card-facts"><span>{next.trackId ? next.trackName || 'Track' : 'Track TBA'}</span></div>
+                <div className="card-facts"><span>{next.trackId ? next.trackName || 'Track' : 'Track TBA'}{next.format === 'time_trial' && next.settings?.track2 ? ` + ${next.settings.track2.name}` : ''}</span></div>
                 <Countdown to={next.startsAt} />
                 <div className="foot-row">{next.pilots.length} signed up · Join now →</div>
               </Link>

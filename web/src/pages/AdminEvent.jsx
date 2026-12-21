@@ -86,9 +86,10 @@ export default function AdminEvent() {
     setForm(e ? {
       ...e, settings: settingsFor(e), startsLocal: toLocal(e.startsAt), q: qForm,
       quadClass: raceClassId(e, data.data.tracks) || OPEN,
+      t2: e.settings?.track2 ? { id: String(e.settings.track2.id), name: e.settings.track2.name || '', custom: e.settings.track2.official === false, other: !listed(e.settings.track2.id) } : { id: '', name: '', custom: false, other: false },
       trackOther: !!e.trackId && !listed(e.trackId), trackTba: !e.trackId && e.trackName === 'TBA', trackCustom: e.settings?.trackOfficial === false, relay: e.settings?.relay === true,
     } : {
-      relay: false, quadClass: trackClassId(data.data.tracks[0]) || OPEN,
+      relay: false, quadClass: trackClassId(data.data.tracks[0]) || OPEN, t2: { id: '', name: '', custom: false, other: false },
       q: qForm, trackOther: false, trackCustom: true,
       name: '', description: '', format: 'bump_up', status: 'draft', teamEvent: false, trackId: data.data.tracks[0]?.id || '', trackName: data.data.tracks[0]?.name || '',
       settings: { ...FORMATS.bump_up.defaults }, startsLocal: toLocal(new Date(new Date(Date.now() + 3 * 864e5).setMinutes(0, 0, 0)).toISOString()),
@@ -117,10 +118,19 @@ export default function AdminEvent() {
     if (form.format === 'double_elim' && Number(s.advanceCount) * 2 > Number(s.heatSize)) return setError('Double elimination: advance count can be at most half the heat size, so the grand final fits the top finishers of both brackets.');
     const track = form.trackOther ? null : tracks.find((t) => String(t.id) === String(form.trackId));
     if (form.trackOther && !/^[1-9][0-9]{0,8}$/.test(String(form.trackId || '').trim())) return setError('Enter the VelociDrone track id (a number).');
-    const numeric = Object.fromEntries(Object.entries(s).filter(([k]) => !['qualifying', 'trackOfficial', 'relay', 'teamSize', 'badge', 'quadClass'].includes(k)).map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
+    const numeric = Object.fromEntries(Object.entries(s).filter(([k]) => !['qualifying', 'trackOfficial', 'relay', 'teamSize', 'badge', 'quadClass', 'track2'].includes(k)).map(([k, v]) => [k, Array.isArray(v) ? v : Number(v)]));
     const badgeName = String(s.badge?.name || '').trim().slice(0, 40);
     if (badgeName) numeric.badge = { name: badgeName, icon: Array.from(String(s.badge?.icon || '').trim()).slice(0, 2).join('') || '🎖️' };
     numeric.quadClass = form.quadClass && form.quadClass !== OPEN ? String(form.quadClass) : OPEN;
+    // Time trial on two tracks: the second track (placing by the sum of both times).
+    if (form.format === 'time_trial' && form.t2?.id) {
+      const id2 = String(form.t2.id).trim();
+      if (!/^[1-9][0-9]{0,8}$/.test(id2)) return setError('Second track: enter the VelociDrone track id (a number).');
+      if (id2 === String(form.trackId)) return setError('The second track must be a different track.');
+      if (!form.trackId) return setError('Pick the first track before adding a second one.');
+      const known2 = form.t2.other ? null : tracks.find((t) => String(t.id) === id2);
+      numeric.track2 = { id: Number(id2), name: (known2?.name || form.t2.name || `Track ${id2}`).trim().slice(0, 80), official: known2 ? known2.official !== false : !form.t2.custom };
+    }
     if (relay) { numeric.relay = true; numeric.teamSize = Math.min(8, Math.max(1, Number(s.teamSize) || 3)); }
     // Custom tracks need VelociDrone's "user track" flag when the times are read.
     if (form.trackOther) numeric.trackOfficial = !form.trackCustom;
@@ -136,7 +146,7 @@ export default function AdminEvent() {
       numeric.qualifying = { sync: true, opensAt, closesAt, ...(win.minutes ? { minutes: win.minutes } : {}), ...(form.format === 'time_trial' && form.q.autoJoin ? { autoJoin: true } : {}) };
       const old = event?.settings?.qualifying;
       // A new window (or a new track) starts the sync again.
-      if (!old?.sync || old.opensAt !== opensAt || old.closesAt !== closesAt || String(event?.trackId) !== String(form.trackId)) qualifyingStatus = null;
+      if (!old?.sync || old.opensAt !== opensAt || old.closesAt !== closesAt || String(event?.trackId) !== String(form.trackId) || String(event?.settings?.track2?.id ?? '') !== String(numeric.track2?.id ?? '')) qualifyingStatus = null;
     } else if (event?.settings?.qualifying) {
       qualifyingStatus = null;
     }
@@ -204,6 +214,24 @@ export default function AdminEvent() {
             </select>
             <span className="hint">Which quads pilots fly. Qualifying and time trials only read laps set with this class. <ClassTag id={form.quadClass === OPEN ? null : form.quadClass} small /> click to see its quads.</span>
           </label>
+          {form.format === 'time_trial' && (<>
+            <label className="field">Second track (optional)
+              <select value={form.t2?.other ? 'other' : form.t2?.id || ''} onChange={(e) => {
+                const v = e.target.value;
+                setForm((f) => ({ ...f, t2: v === 'other' ? { id: '', name: '', custom: true, other: true } : { id: v, name: '', custom: false, other: false } }));
+              }}>
+                <option value="">None: one track</option>
+                {tracks.filter((t) => String(t.id) !== String(form.trackId)).map((t) => <option key={t.id} value={t.id}>{t.name}{t.official === false ? ' (custom)' : ''}</option>)}
+                <option value="other">Another track (by VelociDrone id)…</option>
+              </select>
+              <span className="hint">With two tracks, placing goes by the sum of a pilot's best time on each. Pilots with a time on only one track are listed below everyone with both.</span>
+            </label>
+            {form.t2?.other && (<>
+              <label className="field">Second track id<input inputMode="numeric" value={form.t2.id} onChange={(e) => setForm((f) => ({ ...f, t2: { ...f.t2, id: e.target.value.replace(/[^0-9]/g, '') } }))} placeholder="e.g. 41914" /></label>
+              <label className="field">Second track name<input value={form.t2.name} maxLength={80} onChange={(e) => setForm((f) => ({ ...f, t2: { ...f.t2, name: e.target.value } }))} /></label>
+              <label className="row" style={{ cursor: 'pointer', alignSelf: 'end', paddingBottom: 10 }}><input type="checkbox" checked={!!form.t2.custom} onChange={(e) => setForm((f) => ({ ...f, t2: { ...f.t2, custom: e.target.checked } }))} /> Custom (user-made) track</label>
+            </>)}
+          </>)}
           <div style={{ gridColumn: '1 / -1' }}><TrackIdHelp open={!!form.trackOther} /></div>
           {form.format !== 'time_trial' && (
             <label className="field">Who races

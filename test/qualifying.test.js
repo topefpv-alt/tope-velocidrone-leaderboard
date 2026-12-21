@@ -142,3 +142,21 @@ test('open time trials add registered pilots who set a lap in the window', async
   await runQualifying({ db, source, config: {}, now: '2026-12-28T12:20:00Z', log: () => {} });
   assert.equal(event.entries.length, 1, 'joins once');
 });
+
+test('a two-track time trial places pilots by the sum of both tracks', async () => {
+  const w = { sync: true, opensAt: '2026-12-12T18:00:00Z', closesAt: '2026-12-12T20:00:00Z' };
+  const event = { id: 'tt2', name: 'Double', format: 'time_trial', trackId: 100, settings: { qualifying: w, track2: { id: 200, name: 'Second', official: false } },
+    entries: [{ id: 'a', name: 'Alpha', vdName: null, seedTime: null }, { id: 'b', name: 'Bravo', vdName: null, seedTime: null }] };
+  const db = fakeDb(event);
+  const asked = [];
+  const boards = {
+    100: [{ pilot: 'Alpha', time: 60, setAt: '2026-12-12T18:10:00Z' }, { pilot: 'Bravo', time: 59, setAt: '2026-12-12T18:20:00Z' }],
+    200: [{ pilot: 'Alpha', time: 30.5, setAt: '2026-12-12T18:40:00Z' }],
+  };
+  const source = { async getLeaderboard(spec) { asked.push(spec); return boards[spec.id]; } };
+  await runQualifying({ db, source, config: {}, now: '2026-12-12T19:00:00Z', log: () => {} });
+  assert.equal(db.seeds.get('a'), 90.5, 'Alpha: 60 + 30.5');
+  assert.equal(db.seeds.get('b') ?? null, null, 'Bravo has no lap on track 2 yet');
+  assert.equal(asked.find((s) => s.id === 200).official, false, 'second track read as a custom track');
+  assert.deepEqual(db.status.trackTimes, { a: [60, 30.5], b: [59, null] });
+});
