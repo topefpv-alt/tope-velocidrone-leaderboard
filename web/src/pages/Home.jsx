@@ -1,3 +1,4 @@
+import { useMemberNames, PilotName } from '../names.jsx';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { api } from '../api.js';
@@ -11,6 +12,7 @@ import { ClassTag } from '../components/ClassTag.jsx';
 import { raceClassId } from '../classes.js';
 
 export default function Home() {
+  const names = useMemberNames();
   const auth = useAuth();
   const meta = useSite('meta');
   const history = useSite('history');
@@ -92,7 +94,7 @@ export default function Home() {
                 {(pilots.data || []).slice(0, 10).map((p) => (
                   <tr key={p.key} className={p.overallRank === 1 ? 'podium-1' : ''}>
                     <td className={`pos pos-${p.overallRank}`}>{p.overallRank}</td>
-                    <td><span className="pilot-cell"><Flag code={p.country} /><Link to={`/pilots/${p.slug}`}>{p.name}</Link></span></td>
+                    <td><span className="pilot-cell"><Flag code={p.country} /><Link to={`/pilots/${p.slug}`}><PilotName vd={p.name} names={names} /></Link></span></td>
                     <td className="num mono">{p.score}</td>
                   </tr>
                 ))}

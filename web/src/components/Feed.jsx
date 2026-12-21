@@ -1,3 +1,4 @@
+import { useMemberNames, PilotName } from '../names.jsx';
 import { Link } from 'react-router-dom';
 import { Flag, Rel } from './ui.jsx';
 import { formatDelta, formatTime, slugOf } from '../leaderboard-utils.js';
@@ -29,6 +30,7 @@ function LeagueItem({ e }) {
 }
 
 export function Feed({ events, showTrack = true, pilotSlugs, empty }) {
+  const names = useMemberNames();
   if (!events?.length) return <div className="notice">{empty || 'Nothing yet. New personal bests, records, race wins and badges show up here as they happen.'}</div>;
   return (
     <ul className="feed">
@@ -37,7 +39,7 @@ export function Feed({ events, showTrack = true, pilotSlugs, empty }) {
         const kind = e.record ? 'record' : e.type;
         const label = { record: 'Record', pb: 'PB', new: 'First run' }[kind];
         let detail;
-        if (e.record && e.prevRecord) detail = `${formatDelta(e.time - e.prevRecord.time)} on ${e.prevRecord.pilot}`;
+        if (e.record && e.prevRecord) detail = `${formatDelta(e.time - e.prevRecord.time)} on ${names.name(e.prevRecord.pilot)}`;
         else if (e.type === 'pb') detail = `${formatDelta(e.time - e.prevTime)} · ${e.prevRank === e.rank ? `held P${e.rank}` : `P${e.prevRank} → P${e.rank}`}`;
         else detail = `P${e.rank}`;
         const slug = slugOf(e, pilotSlugs);
@@ -45,7 +47,7 @@ export function Feed({ events, showTrack = true, pilotSlugs, empty }) {
           <li key={e.id + e.seenAt}>
             <span><span className={`badge ${kind}`}>{label}</span></span>
             <span>
-              <Flag code={e.country} /> {slug ? <Link to={`/pilots/${slug}`} className="link">{e.pilot}</Link> : e.pilot}
+              <Flag code={e.country} /> {slug ? <Link to={`/pilots/${slug}`} className="link"><PilotName vd={e.pilot} names={names} /></Link> : <PilotName vd={e.pilot} names={names} />}
               {showTrack && <> on <Link to={`/tracks/${e.trackId}`}>{e.trackName}</Link></>}
               {' '}<b className="mono">{formatTime(e.time)}</b>
               <div className="detail">{detail}</div>

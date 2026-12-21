@@ -1,3 +1,4 @@
+import { useMemberNames, PilotName } from '../names.jsx';
 import { ClassTag } from '../components/ClassTag.jsx';
 import { trackClassId } from '../classes.js';
 import { useMemo, useState } from 'react';
@@ -10,6 +11,7 @@ import { CustomTrackHowTo } from '../components/CustomTrackHowTo.jsx';
 import { useAuth } from '../auth.jsx';
 
 export default function Track() {
+  const names = useMemberNames();
   const { id } = useParams();
   const board = useSite(`track:${id}`);
   const history = useSite('history');
@@ -23,7 +25,7 @@ export default function Track() {
   if (!board.data) return <div className="notice">Unknown track.</div>;
   const { summary: t, rows } = board.data;
   const record = rows[0]?.time;
-  const shown = q ? rows.filter((r) => r.pilot.toLowerCase().includes(q.toLowerCase())) : rows;
+  const shown = q ? rows.filter((r) => `${r.pilot} ${names.name(r.pilot)}`.toLowerCase().includes(q.toLowerCase())) : rows;
   const events = (history.data || []).filter((e) => String(e.trackId) === String(id));
   const progression = events.filter((e) => e.record);
 
@@ -40,7 +42,7 @@ export default function Track() {
           <div className="card glow" style={{ minWidth: 240 }}>
             <div className="kicker" style={{ marginBottom: 6 }}>Track record</div>
             <div className="record grad-text" style={{ font: '700 38px var(--mono)' }}><Time s={record} /></div>
-            <div className="muted"><Flag code={rows[0].country} /> {rows[0].pilot}</div>
+            <div className="muted"><Flag code={rows[0].country} /> <PilotName vd={rows[0].pilot} names={names} /></div>
           </div>
         )}
       </div>
@@ -56,7 +58,7 @@ export default function Track() {
                   return (
                     <tr key={r.rank} className={`${r.rank === 1 ? 'podium-1' : ''} ${me && r.pilot.trim().toLowerCase() === me ? 'me-row' : ''}`}>
                       <td className={`pos pos-${r.rank}`}>{r.rank}</td>
-                      <td><span className="pilot-cell"><Flag code={r.country} />{slug ? <Link to={`/pilots/${slug}`} className={me && r.pilot.trim().toLowerCase() === me ? 'me' : ''}>{r.pilot}</Link> : r.pilot}</span></td>
+                      <td><span className="pilot-cell"><Flag code={r.country} />{slug ? <Link to={`/pilots/${slug}`} className={me && r.pilot.trim().toLowerCase() === me ? 'me' : ''}>{<PilotName vd={r.pilot} names={names} />}</Link> : r.pilot}</span></td>
                       <td className="num"><TimeGap s={r.time} gap={r.rank === 1 ? 0 : r.time - record} /></td>
                       <td className="hide-sm muted">{r.model}</td>
                       <td className="hide-sm dim" title={dateOnly(r.setAt)}><Rel iso={r.setAt} /></td>

@@ -1,13 +1,15 @@
+import { useMemberNames, PilotName } from '../names.jsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSite } from '../lib.js';
 import { Flag, Loading, Search } from '../components/ui.jsx';
 
 export default function VdPilots() {
+  const names = useMemberNames();
   const pilots = useSite('pilots');
   const [q, setQ] = useState('');
   if (pilots.loading) return <Loading what="pilots" />;
-  const list = (pilots.data || []).filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
+  const list = (pilots.data || []).filter((p) => !q || `${p.name} ${names.name(p.name)}`.toLowerCase().includes(q.toLowerCase()));
   const top = pilots.data?.[0]?.score || 1;
   return (
     <>
@@ -22,7 +24,7 @@ export default function VdPilots() {
             {list.map((p) => (
               <tr key={p.key} className={p.overallRank === 1 ? 'podium-1' : ''}>
                 <td className={`pos pos-${p.overallRank}`}>{p.overallRank}</td>
-                <td><span className="pilot-cell"><Flag code={p.country} /><Link to={`/pilots/${p.slug}`}>{p.name}</Link></span></td>
+                <td><span className="pilot-cell"><Flag code={p.country} /><Link to={`/pilots/${p.slug}`}><PilotName vd={p.name} names={names} /></Link></span></td>
                 <td className="num mono">{p.score}</td>
                 <td className="hide-sm" style={{ width: '30%' }}><div className="bar"><i style={{ width: `${(p.score / top) * 100}%` }} /></div></td>
                 <td className="num">{p.tracks.length}</td>

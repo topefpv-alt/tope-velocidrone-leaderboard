@@ -29,7 +29,8 @@ export default function VdPilot() {
   return (
     <>
       <div className="crumbs"><Link to="/pilots">Pilots</Link></div>
-      <h1><Flag code={p.country} /> {p.name}</h1>
+      <h1><Flag code={p.country} /> {member?.display_name || p.name}</h1>
+      {member && member.display_name !== p.name && <div className="dim small" style={{ marginTop: -6 }}>VelociDrone name: {p.name}</div>}
       <div className="stats">
         <div className="stat"><div className="stat-v">#{p.overallRank}</div><div className="stat-l">Overall</div></div>
         <div className="stat"><div className="stat-v">{p.score}</div><div className="stat-l">Score</div></div>
