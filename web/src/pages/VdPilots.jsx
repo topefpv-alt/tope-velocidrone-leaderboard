@@ -30,18 +30,17 @@ export default function VdPilots() {
       <div className="row" style={{ margin: '22px 0 12px' }}><Search value={q} onChange={setQ} /></div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>Pilot</th><th className="num">Score</th><th className="num" title="FRL pilot rating from league races">Rating</th><th>Top badges</th><th className="hide-sm" /><th className="num">Tracks</th><th className="num">Records</th></tr></thead>
+          <thead><tr><th>#</th><th>Pilot</th><th>Score</th><th className="num" title="FRL pilot rating from league races">Rating</th><th>Top badges</th><th className="num">Tracks</th><th className="num">Records</th></tr></thead>
           <tbody>
             {list.map((p) => (
               <tr key={p.key} className={p.overallRank === 1 ? 'podium-1' : ''}>
                 <td className={`pos pos-${p.overallRank}`}>{p.overallRank}</td>
                 <td><span className="pilot-cell"><Flag code={p.country} /><Link to={`/pilots/${p.slug}`}><PilotName vd={p.name} names={names} /></Link></span></td>
-                <td className="num mono">{p.score}</td>
+                <td style={{ width: '30%' }}><span className="score-bar"><b className="mono">{p.score}</b><span className="bar hide-sm"><i style={{ width: `${(p.score / top) * 100}%` }} /></span></span></td>
                 {(() => { const f = frl(p.name); return (<>
                   <td className="num mono">{f?.rating ?? <span className="dim">—</span>}</td>
                   <td>{f ? <TopBadges badges={f.badges} /> : <span className="dim">—</span>}</td>
                 </>); })()}
-                <td className="hide-sm" style={{ width: '30%' }}><div className="bar"><i style={{ width: `${(p.score / top) * 100}%` }} /></div></td>
                 <td className="num">{p.tracks.length}</td>
                 <td className="num">{p.wins || ''}</td>
               </tr>
