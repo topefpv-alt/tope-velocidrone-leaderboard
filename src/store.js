@@ -19,6 +19,7 @@ export function fileStore(dir) {
     name: 'files',
     async get(key, fallback = null) { return readJson(path.join(dir, fileName(key)), fallback); },
     async setMany(entries) { for (const [k, v] of Object.entries(entries)) writeJson(path.join(dir, fileName(k)), v); },
+    async remove(k) { fs.rmSync(path.join(dir, fileName(k)), { force: true }); },
     async clear() { fs.rmSync(dir, { recursive: true, force: true }); },
   };
 }
@@ -41,6 +42,9 @@ export function supabaseStore(url, key, fetchImpl = fetch) {
       const now = new Date().toISOString();
       const body = Object.entries(entries).map(([k, value]) => ({ key: k, value, updated_at: now }));
       await check(await fetchImpl(`${base}?on_conflict=key`, { method: 'POST', headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(body) }), 'write');
+    },
+    async remove(k) {
+      await check(await fetchImpl(`${base}?key=eq.${encodeURIComponent(k)}`, { method: 'DELETE', headers }), `delete ${k}`);
     },
     async clear() {
       await check(await fetchImpl(`${base}?key=neq.__none__`, { method: 'DELETE', headers }), 'clear');

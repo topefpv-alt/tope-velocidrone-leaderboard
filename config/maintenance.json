@@ -1,0 +1,22 @@
+{
+  "_comment": "One-off changes the update job applies once (with the service key), each remembered by its key in site_data 'maintenance'.",
+  "tasks": [
+    {
+      "key": "2026-12-22-christmas-tracks",
+      "addTracks": [
+        { "id": 42081, "name": "FRL Christmas Time Trials 2026 T1", "official": false },
+        { "id": 42082, "name": "FRL Christmas Time Trials 2026 T2", "official": false }
+      ],
+      "draftTimeTrial": {
+        "copyFromTrack": 41914,
+        "name": "FRL Christmas Time Trials 2026",
+        "quadClass": "1",
+        "opensAt": "2026-12-22T10:45:00Z",
+        "closesAt": "2027-01-15T14:00:00Z",
+        "track": { "id": 42081, "name": "FRL Christmas Time Trials 2026 T1", "official": false },
+        "track2": { "id": 42082, "name": "FRL Christmas Time Trials 2026 T2", "official": false }
+      },
+      "removeTrack": 41914
+    }
+  ]
+}

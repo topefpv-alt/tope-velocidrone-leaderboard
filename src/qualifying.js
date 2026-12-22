@@ -214,7 +214,29 @@ export function supabaseRaceDb(url, key, fetchImpl = fetch) {
     const text = res.status === 204 ? '' : await res.text();
     return text ? JSON.parse(text) : null;
   }
+  const inList = (xs) => `(${xs.map((x) => `"${String(x).replace(/"/g, '')}"`).join(',')})`;
+  const count = async (p, what) => ((await call(p, { method: 'DELETE', headers: { Prefer: 'return=representation' } }, what)) || []).length;
   return {
+    /** One-off changes from config/maintenance.json (src/maintenance.js). */
+    maint: {
+      addTracks: (rows) => call('leaderboard_tracks?on_conflict=track_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(rows) }, 'add leaderboard tracks'),
+      async eventsOnTrack(id) {
+        const n = Number(id);
+        return (await call(`events?select=id,name,format,description,settings&or=(track_id.eq.${n},settings->track2->>id.eq.${n})`, {}, 'read races on track')) || [];
+      },
+      async addEvent(row) {
+        const rows = await call('events?select=id,name', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) }, 'add draft race');
+        return rows?.[0] || null;
+      },
+      async deleteAchievements(eventIds, badgeIds) {
+        let n = await count(`achievement_log?badge_id=in.${inList(badgeIds)}`, 'delete track badges');
+        if (eventIds.length) n += await count(`achievement_log?event_id=in.${inList(eventIds)}`, 'delete race badges');
+        return n;
+      },
+      deleteChat: (rooms) => count(`chat_messages?room=in.${inList(rooms)}`, 'delete race chat').catch(() => 0),
+      deleteEvents: (ids) => count(`events?id=in.${inList(ids)}`, 'delete races'),
+      deleteTrack: (id) => count(`leaderboard_tracks?track_id=eq.${Number(id)}`, 'delete leaderboard track'),
+    },
     /** Leaderboard tracks managed on the site; null when the table doesn't exist yet. */
     async leaderboardTracks() {
       const res = await fetchImpl(`${base}/leaderboard_tracks?select=*&order=sort.asc,created_at.asc`, { headers });

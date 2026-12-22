@@ -8,6 +8,7 @@ import { derivePilots } from './derive.js';
 import { makeLeague, currentAchievements, fromRow } from '../engine/index.js';
 import { specKey, runQualifying, supabaseRaceDb } from './qualifying.js';
 import { findTrack } from './sources/velocidrone.js';
+import { runMaintenance } from './maintenance.js';
 
 export async function runUpdate({ env = process.env, config = loadConfig(), store = createStore(env), raceDb = defaultRaceDb(env), registry, log = console.log } = {}) {
   const source = createSource(env);
@@ -46,6 +47,11 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
   }
   // Leaderboard tracks: managed on the site (Admin → Leaderboard tracks) once the table exists;
   // config/tracks.json is the starting list and the fallback.
+  // One-off changes (config/maintenance.json), only in the full update.
+  let purged = false;
+  if (raceDb?.maint && env.UPDATE_MODE !== 'qualifying') {
+    try { ({ purged } = await runMaintenance({ db: raceDb, store, log })); } catch (e) { log(`! Maintenance: ${e.message}`); }
+  }
   let trackList = config.tracks;
   let seed = false;
   if (raceDb?.leaderboardTracks) {
@@ -166,7 +172,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
 
   // Achievement log: note new badges and badges no longer held.
   if (raceDb?.openAchievements) {
-    try { await syncAchievements({ db: raceDb, pilots: writes.pilots, meta: writes.meta, history, now, log }); } catch (e) { log(`! Achievements: ${e.message}`); }
+    try { await syncAchievements({ db: raceDb, pilots: writes.pilots, meta: writes.meta, history, now, log, purged }); } catch (e) { log(`! Achievements: ${e.message}`); }
   }
 
   if (failures && failures === tracks.length) throw new Error('Every track failed to update.');
@@ -261,7 +267,7 @@ const ruleFixedAt = (badgeId) => {
   return null;
 };
 
-export async function syncAchievements({ db, pilots, meta, history, now, log = () => {} }) {
+export async function syncAchievements({ db, pilots, meta, history, now, log = () => {}, purged = false }) {
   const open = await db.openAchievements();
   if (open === null) { log('Achievement log table missing: run supabase/schema.sql to keep badge history.'); return null; }
   const { events, profiles, teams } = await db.leagueData();
@@ -274,7 +280,8 @@ export async function syncAchievements({ db, pilots, meta, history, now, log = (
   const gone = open.filter((r) => !wanted.has(key(r)));
   // A badge given under a rule that was later corrected was never really earned: remove it
   // rather than keep it in the history as "held until".
-  const wrong = gone.filter((r) => ruleFixedAt(r.badge_id) && String(r.created_at || '') < ruleFixedAt(r.badge_id)).map((r) => r.id);
+  // After a track or race was removed, badges that came from it are deleted, not kept as lost.
+  const wrong = gone.filter((r) => purged || ruleFixedAt(r.badge_id) && String(r.created_at || '') < ruleFixedAt(r.badge_id)).map((r) => r.id);
   const lost = gone.map((r) => r.id).filter((id) => !wrong.includes(id));
   if (added.length) await db.addAchievements(added);
   if (lost.length) await db.loseAchievements(lost, now);
