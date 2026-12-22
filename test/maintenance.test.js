@@ -12,7 +12,7 @@ function fakes() {
     eventsOnTrack: async (id) => (id === 41914 ? events : []),
     addEvent: async (row) => { calls.push(['addEvent', row]); return { id: 'new', name: row.name }; },
     deleteAchievements: async (ids, badges) => { calls.push(['badges', ids, badges]); return 3; },
-    deleteChat: async () => 1, deleteEvents: async (ids) => { calls.push(['events', ids]); return ids.length; }, deleteTrack: async () => 1,
+    deleteChat: async () => 1, deleteEvents: async (ids) => { calls.push(['events', ids]); return ids.length; }, deleteTrack: async () => 1, updateTrack: async (id, c) => calls.push(['update', id, c]),
   } };
   return { kv, store, db, calls };
 }
@@ -33,6 +33,7 @@ test('maintenance: adds tracks, drafts the two-track time trial from the old one
   assert.deepEqual(kv.history.map((e) => e.id), ['b']);
   assert.equal(kv['notify-queue'].length, 0);
   assert.ok(!('track:41914' in kv));
+  assert.deepEqual(calls.filter((c) => c[0] === 'update').map((c) => [c[1], c[2].quad_class]), [[42081, '1'], [42082, '1']]);
   calls.length = 0;
   assert.equal((await runMaintenance({ db, store, tasks })).purged, false);
   assert.equal(calls.length, 0);

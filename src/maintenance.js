@@ -27,6 +27,11 @@ export async function runMaintenance({ db, store, tasks = loadMaintenance(), log
       await m.addTracks(task.addTracks.map((t, i) => ({ track_id: t.id, name: t.name, official: t.official !== false, race_mode: t.raceMode || 6, sort: 100 + i })));
       log(`  leaderboard tracks added: ${task.addTracks.map((t) => `${t.name} (${t.id})`).join(', ')}`);
     }
+    for (const t of task.setTracks || []) {
+      const { id, ...change } = t;
+      await m.updateTrack(id, change);
+      log(`  leaderboard track ${id} changed: ${JSON.stringify(change)}`);
+    }
     const oldEvents = task.removeTrack ? await m.eventsOnTrack(task.removeTrack) : [];
     const d = task.draftTimeTrial;
     const already = d ? (await m.eventsOnTrack(d.track.id)).find((e) => e.format === 'time_trial' && (!d.track2 || String(e.settings?.track2?.id) === String(d.track2.id))) : null;

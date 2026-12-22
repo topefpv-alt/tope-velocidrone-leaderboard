@@ -235,6 +235,7 @@ export function supabaseRaceDb(url, key, fetchImpl = fetch) {
       },
       deleteChat: (rooms) => count(`chat_messages?room=in.${inList(rooms)}`, 'delete race chat').catch(() => 0),
       deleteEvents: (ids) => count(`events?id=in.${inList(ids)}`, 'delete races'),
+      updateTrack: (id, change) => call(`leaderboard_tracks?track_id=eq.${Number(id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(change) }, 'change leaderboard track'),
       deleteTrack: (id) => count(`leaderboard_tracks?track_id=eq.${Number(id)}`, 'delete leaderboard track'),
     },
     /** Leaderboard tracks managed on the site; null when the table doesn't exist yet. */
