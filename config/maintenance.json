@@ -46,6 +46,17 @@
           "quad_class": "1"
         }
       ]
+    },
+    {
+      "key": "2026-12-22-christmas-badge",
+      "raceBadge": {
+        "trackId": 42081,
+        "track2Id": 42082,
+        "badge": {
+          "name": "Christmas Time Trials 2026",
+          "icon": "🎄"
+        }
+      }
     }
   ]
 }

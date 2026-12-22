@@ -32,6 +32,13 @@ export async function runMaintenance({ db, store, tasks = loadMaintenance(), log
       await m.updateTrack(id, change);
       log(`  leaderboard track ${id} changed: ${JSON.stringify(change)}`);
     }
+    if (task.raceBadge) {
+      const rb = task.raceBadge;
+      const evs = (await m.eventsOnTrack(rb.trackId)).filter((e) => e.format === 'time_trial' && (!rb.track2Id || String(e.settings?.track2?.id) === String(rb.track2Id)));
+      for (const e of evs) await m.updateEvent(e.id, { settings: { ...(e.settings || {}), badge: rb.badge } });
+      log(`  finisher badge ${rb.badge.icon} "${rb.badge.name}" set on ${evs.length} race(s): ${evs.map((e) => e.name).join(', ')}`);
+      if (!evs.length) throw new Error('no race found for the badge');
+    }
     const oldEvents = task.removeTrack ? await m.eventsOnTrack(task.removeTrack) : [];
     const d = task.draftTimeTrial;
     const already = d ? (await m.eventsOnTrack(d.track.id)).find((e) => e.format === 'time_trial' && (!d.track2 || String(e.settings?.track2?.id) === String(d.track2.id))) : null;
