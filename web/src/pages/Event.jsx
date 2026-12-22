@@ -165,18 +165,18 @@ export default function EventPage() {
       {active === 'schedule' && <Schedule event={event} built={built} schedule={schedule} name={name} meId={meId} nextId={built.nextHeat?.id} live={event.status === 'live'} now={now} />}
       {active === 'standings' && <Standings event={view} built={built} name={name} country={country} teamById={teamById} meId={meId} relay={relay} />}
       {active === 'teams' && (relay ? <RelayTeams event={event} built={built} view={view} teamById={teamById} myTeam={mine?.team} /> : <TeamTable event={event} built={built} teamById={teamById} />)}
-      {active === 'pilots' && (
+      {active === 'pilots' && (() => { const two2 = event.format === 'time_trial' && event.settings?.track2; const per2 = event.qualifyingStatus?.trackTimes || {}; return (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Seed</th><th>Pilot</th><th>Team</th><th className="num">Seed time</th></tr></thead>
+            <thead><tr><th>Seed</th><th>Pilot</th><th className="hide-sm">Team</th>{two2 && <><th className="num"><span className="hide-sm">{event.trackName || 'Track 1'}</span><span className="show-sm">Track 1</span></th><th className="num"><span className="hide-sm">{two2.name || 'Track 2'}</span><span className="show-sm">Track 2</span></th></>}<th className="num">{two2 ? 'Total' : 'Seed time'}</th></tr></thead>
             <tbody>
               {[...event.pilots].sort((a, b) => (a.seedTime ?? 1e9) - (b.seedTime ?? 1e9)).map((p, i, all) => (
-                <tr key={p.id} className={mine && p.id === mine.id ? 'me-row' : ''}><td className="pos">{i + 1}</td><td><span className="pilot-cell"><Flag code={profileById.get(p.profileId)?.country} />{mine && p.id === mine.id ? <b className="me">{p.name}</b> : p.name}{!p.profileId && <span className="dim small">guest</span>}</span></td><td><TeamTag team={teamById.get(p.team)} /></td><td className="num mono">{p.seedTime != null ? <TimeGap plain s={p.seedTime} gap={p.seedTime - all[0].seedTime} /> : <NoTime event={event} />}</td></tr>
+                <tr key={p.id} className={mine && p.id === mine.id ? 'me-row' : ''}><td className="pos">{i + 1}</td><td><span className="pilot-cell"><Flag code={profileById.get(p.profileId)?.country} />{mine && p.id === mine.id ? <b className="me">{p.name}</b> : p.name}{!p.profileId && <span className="dim small">guest</span>}</span></td><td className="hide-sm"><TeamTag team={teamById.get(p.team)} /></td>{two2 && [0, 1].map((k) => <td key={k} className="num mono">{per2[p.id]?.[k] != null ? formatTime(per2[p.id][k]) : <span className="dim">—</span>}</td>)}<td className="num mono">{p.seedTime != null ? <TimeGap plain s={p.seedTime} gap={p.seedTime - all[0].seedTime} /> : <NoTime event={event} />}</td></tr>
               ))}
             </tbody>
           </table>
         </div>
-      )}
+      ); })()}
       {relay && event.pilots.some((p) => !p.team) && <p className="dim small">Pilots without a team don't race in a team relay: {event.pilots.filter((p) => !p.team).map((p) => p.name).join(', ')}.</p>}
       {heat && <ResultModal event={view} relay={relay} heat={heat} onClose={() => setHeat(null)} onSaved={() => { setHeat(null); data.reload(); }} />}
     </>
@@ -211,8 +211,8 @@ function Standings({ event, built, name, country, teamById, meId, relay }) {
       )}
       {!built.complete && <p className="dim small">Provisional: the race isn't finished yet.</p>}
       <div className="table-wrap">
-        <table>
-          <thead><tr><th>#</th><th>{relay ? 'Team' : 'Pilot'}</th>{!relay && <th className="hide-sm">Team</th>}{event.format === 'bump_up' && <th>Bracket</th>}{['single_elim', 'double_elim'].includes(event.format) && <th>Out in</th>}{two && <><th className="num hide-sm">{event.trackName || 'Track 1'}</th><th className="num hide-sm">{two.name || 'Track 2'}</th></>}<th className="num">{event.format === 'time_trial' ? (two ? 'Total' : 'Time') : 'Points'}</th></tr></thead>
+        <table className={two ? 'tt2' : undefined}>
+          <thead><tr><th>#</th><th>{relay ? 'Team' : 'Pilot'}</th>{!relay && <th className="hide-sm">Team</th>}{event.format === 'bump_up' && <th>Bracket</th>}{['single_elim', 'double_elim'].includes(event.format) && <th>Out in</th>}{two && <><th className="num" title={event.trackName || 'Track 1'}><span className="hide-sm">{event.trackName || 'Track 1'}</span><span className="show-sm">Track 1</span></th><th className="num" title={two.name || 'Track 2'}><span className="hide-sm">{two.name || 'Track 2'}</span><span className="show-sm">Track 2</span></th></>}<th className="num">{event.format === 'time_trial' ? (two ? 'Total' : 'Time') : 'Points'}</th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.pilotId} className={`${i === 0 && built.complete ? 'podium-1' : ''} ${meId && r.pilotId === meId ? 'me-row' : ''}`}>
@@ -221,7 +221,7 @@ function Standings({ event, built, name, country, teamById, meId, relay }) {
                 {!relay && <td className="hide-sm"><TeamTag team={teamOf(r.pilotId)} /></td>}
                 {event.format === 'bump_up' && <td className="mono">{r.bracket || '—'}</td>}
                 {['single_elim', 'double_elim'].includes(event.format) && <td className="muted">{r.round === 'Final' ? 'Final' : r.round}</td>}
-                {two && [0, 1].map((k) => <td key={k} className="num mono hide-sm">{per[r.pilotId]?.[k] != null ? formatTime(per[r.pilotId][k]) : <span className="dim">—</span>}</td>)}
+                {two && [0, 1].map((k) => <td key={k} className="num mono">{per[r.pilotId]?.[k] != null ? formatTime(per[r.pilotId][k]) : <span className="dim">—</span>}</td>)}
                 <td className="num mono">{event.format === 'time_trial' ? (r.time != null ? <TimeGap plain s={r.time} gap={r.time - rows[0].time} /> : <NoTime event={event} pilotId={r.pilotId} />) : r.points ?? '—'}</td>
               </tr>
             ))}
