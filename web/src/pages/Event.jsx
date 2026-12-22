@@ -6,7 +6,7 @@ import { raceClassId, classTitle } from '../classes.js';
 import { useAuth } from '../auth.jsx';
 import { useAsync, useSite, dateTime, formatTime, leagueTime, leagueClock } from '../lib.js';
 import { buildEvent, estimateSchedule, FORMATS, nextHeatFor, settingsFor, seedOrder as seedOrderOf, heatsStartAt } from '../../../engine/index.js';
-import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamLogo, TeamTag, Ticker, TimeGap } from '../components/ui.jsx';
+import { Countdown, ErrorBox, Flag, Loading, StatusBadge, TeamChip, TeamLogo, TeamTag, Ticker, TimeGap } from '../components/ui.jsx';
 import { BracketView } from '../components/Bracket.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
 import { hasRole } from '../roles.jsx';
@@ -217,7 +217,7 @@ function Standings({ event, built, name, country, teamById, meId, relay }) {
             {rows.map((r, i) => (
               <tr key={r.pilotId} className={`${i === 0 && built.complete ? 'podium-1' : ''} ${meId && r.pilotId === meId ? 'me-row' : ''}`}>
                 <td className={`pos pos-${i + 1}`}>{i + 1}</td>
-                <td><span className="pilot-cell">{relay ? <TeamLogo team={teamById.get(r.pilotId)} size={18} /> : <Flag code={country(r.pilotId)} />}{name(r.pilotId)}</span></td>
+                <td><span className="pilot-cell">{relay ? <TeamLogo team={teamById.get(r.pilotId)} size={18} /> : <Flag code={country(r.pilotId)} />}<span className="pilot-stack">{name(r.pilotId)}{!relay && <TeamChip team={teamOf(r.pilotId)} className="show-sm" />}</span></span></td>
                 {!relay && <td className="hide-sm"><TeamTag team={teamOf(r.pilotId)} /></td>}
                 {event.format === 'bump_up' && <td className="mono">{r.bracket || '—'}</td>}
                 {['single_elim', 'double_elim'].includes(event.format) && <td className="muted">{r.round === 'Final' ? 'Final' : r.round}</td>}

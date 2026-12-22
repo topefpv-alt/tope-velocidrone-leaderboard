@@ -2,7 +2,7 @@ import { useMemberNames, PilotName } from '../names.jsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSite } from '../lib.js';
-import { Flag, Loading, Search } from '../components/ui.jsx';
+import { Flag, Loading, Search, TeamChip } from '../components/ui.jsx';
 import { useLeague, profileKey } from '../league.js';
 import { TopBadges } from '../components/TopBadges.jsx';
 
@@ -11,6 +11,7 @@ export default function VdPilots() {
   const pilots = useSite('pilots');
   const league = useLeague();
   const L = league.data;
+  const teamFor = (name) => { const m = L?.memberForVd(name); return m?.team_id ? L.teamById.get(m.team_id) : null; };
   // Registered FRL pilots: their race rating and badges.
   const frl = (name) => {
     const m = L?.memberForVd(name);
@@ -35,7 +36,7 @@ export default function VdPilots() {
             {list.map((p) => (
               <tr key={p.key} className={p.overallRank === 1 ? 'podium-1' : ''}>
                 <td className={`pos pos-${p.overallRank}`}>{p.overallRank}</td>
-                <td><span className="pilot-cell"><Flag code={p.country} /><Link to={`/pilots/${p.slug}`}><PilotName vd={p.name} names={names} /></Link></span></td>
+                <td><span className="pilot-cell"><Flag code={p.country} /><span className="pilot-stack"><Link to={`/pilots/${p.slug}`}><PilotName vd={p.name} names={names} /></Link><TeamChip team={teamFor(p.name)} /></span></span></td>
                 <td style={{ width: '30%' }}><span className="score-bar"><b className="mono">{p.score}</b><span className="bar hide-sm"><i style={{ width: `${(p.score / top) * 100}%` }} /></span></span></td>
                 {(() => { const f = frl(p.name); return (<>
                   <td className="num mono">{f?.rating ?? <span className="dim">—</span>}</td>

@@ -104,3 +104,9 @@ export function Modal({ title, onClose, children }) {
     </div>
   );
 }
+
+/** Small team label (team colour dot + name) for tight tables. */
+export function TeamChip({ team, className = '' }) {
+  if (!team) return null;
+  return <span className={`team-chip ${className}`} title={`Team ${team.name}`} style={{ '--tc': team.color || 'var(--muted)' }}><i />{team.name}</span>;
+}
