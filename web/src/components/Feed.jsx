@@ -13,7 +13,7 @@ export function mergeFeed(history, leagueFeed) {
 
 function LeagueItem({ e }) {
   const [label, cls] = LEAGUE[e.type];
-  const who = e.teamId ? <Link to={`/teams#${e.teamId}`} className="link">{e.name}</Link>
+  const who = e.teamId ? <Link to={`/teams/${e.teamId}`} className="link">{e.name}</Link>
     : e.profileId ? <Link to={`/pilot/${e.profileId}`} className="link">{e.name}</Link> : e.name;
   const race = e.eventId ? <Link to={`/events/${e.eventId}`}>{e.eventName}</Link> : null;
   let text;

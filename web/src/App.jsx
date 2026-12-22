@@ -15,6 +15,7 @@ import Classes from './pages/Classes.jsx';
 import Events from './pages/Events.jsx';
 import EventPage from './pages/Event.jsx';
 import Leaders from './pages/Leaders.jsx';
+import TeamPage from './pages/TeamPage.jsx';
 import Teams from './pages/Teams.jsx';
 import Profile from './pages/Profile.jsx';
 import Admin from './pages/Admin.jsx';
@@ -96,6 +97,7 @@ function Shell() {
           <Route path="/events/:id" element={<EventPage />} />
           <Route path="/leaders" element={<Leaders />} />
           <Route path="/teams" element={<Teams />} />
+          <Route path="/teams/:id" element={<TeamPage />} />
           <Route path="/pilot/:id" element={<Pilot />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/classes" element={<Classes />} />

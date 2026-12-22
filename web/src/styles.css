@@ -462,3 +462,7 @@ table.rankings th:first-child, table.rankings td:first-child { text-align: cente
 .team-chip.show-sm { display: none; }
 @media (max-width: 640px) { .team-chip.show-sm { display: inline-flex; } }
 @media (max-width: 640px) { .score-bar .bar.hide-sm { display: none; } }
+/* Team page */
+.team-hero { display: flex; align-items: center; gap: 20px; padding: 18px 20px; margin: 6px 0 18px; border-radius: var(--r); background: linear-gradient(100deg, color-mix(in srgb, var(--tc) 22%, transparent), transparent 70%); border: 1px solid var(--line); border-left: 4px solid var(--tc); }
+.team-chip { text-decoration: none; }
+a.team-chip:hover { text-decoration: underline; }

@@ -45,7 +45,7 @@ function TeamCard({ team, L, canManage, isManager, auth, reload, me }) {
     <div id={team.id} className={`card ${L.teamStats.get(team.id)?.soleTop ? 'glow' : ''}`} style={{ borderTop: `3px solid ${team.color}`, scrollMarginTop: 90 }}>
       <div className="row" style={{ flexWrap: 'nowrap' }}>
         <TeamLogo team={team} size={44} />
-        <h3 style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={team.name}>{team.name}</h3>{team.tag && <span className="badge">{team.tag}</span>}
+        <h3 style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={team.name}><Link to={`/teams/${team.id}`} style={{ color: 'inherit' }}>{team.name}</Link></h3>{team.tag && <span className="badge">{team.tag}</span>}
         <span className="spacer" />
         {stat?.rating != null && <span style={{ textAlign: 'right' }}><span className="team-rating">{stat.rating}</span><span className="team-total">{L.teamLine(stat)}</span></span>}
       </div>

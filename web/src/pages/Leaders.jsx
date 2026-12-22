@@ -74,7 +74,7 @@ function TeamTable({ L }) {
             return (
               <tr key={t.teamId} className={topClass(i)}>
                 <td className={`pos pos-${i + 1}`}>{i + 1}</td>
-                <td><span className="pilot-cell"><TeamLogo team={team} size={22} /><Link to={`/teams#${t.teamId}`}><b>{team?.name}</b></Link>{team?.tag && <span className="badge">{team.tag}</span>}<MiniBadges earned={L.teamBadges(t.teamId)} /></span></td>
+                <td><span className="pilot-cell"><TeamLogo team={team} size={22} /><Link to={`/teams/${t.teamId}`}><b>{team?.name}</b></Link>{team?.tag && <span className="badge">{team.tag}</span>}<MiniBadges earned={L.teamBadges(t.teamId)} /></span></td>
                 <td className="num"><span className="team-rating rating">{t.rating}</span><span className="team-total">{L.teamLine(t)}</span></td>
                 <td className="num">{t.members}</td>
                 <td className="hide-sm muted small">{top.map((x) => `${x.p?.display_name ?? '?'} ${x.r}`).join(' · ')}</td>

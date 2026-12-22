@@ -18,7 +18,7 @@ export function PilotHero({ L, profile }) {
         <h1 style={{ fontSize: 40 }}><Flag code={profile.country} /> {profile.display_name}</h1>
         <div className="row" style={{ marginTop: 6 }}>
           <RoleBadges profile={profile} />
-          {team && <Link to={`/teams#${team.id}`} className="badge" style={{ borderColor: team.color }}><TeamLogo team={team} size={14} /> {team.name}</Link>}
+          {team && <Link to={`/teams/${team.id}`} className="badge" style={{ borderColor: team.color }}><TeamLogo team={team} size={14} /> {team.name}</Link>}
           {profile.velocidrone_name && <span className="muted small">VelociDrone: {profile.velocidrone_name}</span>}
         </div>
       </div>
@@ -90,7 +90,7 @@ export function PilotCard({ L, profile }) {
         <aside>
           <h2>Team</h2>
           {team ? (
-            <Link to={`/teams#${team.id}`} className="card hover" style={{ display: 'block', borderTop: `3px solid ${team.color}` }}>
+            <Link to={`/teams/${team.id}`} className="card hover" style={{ display: 'block', borderTop: `3px solid ${team.color}` }}>
               <div className="row"><TeamLogo team={team} size={28} /><h3 style={{ margin: 0 }}>{team.name}</h3></div>
               <span className="dim small">#{tstats?.rank ?? '—'} team · rating {tstats?.rating ?? '—'}</span>
             </Link>
