@@ -29,7 +29,7 @@ export default function VdPilots() {
       <p className="lead">Score adds up 1000 × record ÷ your time on every track, so flying more tracks and flying them faster both count. Rating comes from FRL races; hover the badges to see all of a pilot's achievements.</p>
       <div className="row" style={{ margin: '22px 0 12px' }}><Search value={q} onChange={setQ} /></div>
       <div className="table-wrap">
-        <table>
+        <table className="rankings">
           <thead><tr><th>#</th><th>Pilot</th><th>Score</th><th className="num" title="FRL pilot rating from league races">Rating</th><th>Top badges</th><th className="num">Tracks</th><th className="num">Records</th></tr></thead>
           <tbody>
             {list.map((p) => (

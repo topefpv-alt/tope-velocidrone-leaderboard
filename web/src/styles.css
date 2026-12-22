@@ -448,3 +448,6 @@ tr.me-row td:first-child, .bracket-row.me-row, .heat-line.me-row { box-shadow: i
 .score-bar { display: flex; align-items: center; gap: 10px; }
 .score-bar b { min-width: 3.2em; text-align: right; font-weight: 600; }
 .score-bar .bar { display: block; flex: 1; }
+/* Pilot rankings: numbers and badges sit centred under their headings */
+table.rankings th.num, table.rankings td.num, table.rankings th:nth-child(5), table.rankings td:nth-child(5) { text-align: center; }
+table.rankings th:first-child, table.rankings td:first-child { text-align: center; }
