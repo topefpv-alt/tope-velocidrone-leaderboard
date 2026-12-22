@@ -1,3 +1,4 @@
+import { newestFirst } from '../leaderboard-utils.js';
 import { useMemberNames, PilotName } from '../names.jsx';
 import { ClassTag } from '../components/ClassTag.jsx';
 import { trackClassId } from '../classes.js';
@@ -47,7 +48,7 @@ export default function Tracks() {
       <p className="lead">Every tracked VelociDrone track{m.registeredOnly ? ', with registered FRL pilots only' : ''}. Updated <Rel iso={m.updatedAt} />. Each board says which quads count: <Link className="link" to="/classes">see the quad classes</Link>.</p>
       {!m.registeredOnly && <p className="dim small">Showing every VelociDrone pilot for now. Once member logins are live, only registered FRL pilots are listed (matched by the VelociDrone name on their profile).</p>}
       <h2>Tracks</h2>
-      <div className="grid">{m.tracks.map((t) => <TrackCard key={t.id} t={t} />)}</div>
+      <div className="grid">{newestFirst(m.tracks).map((t) => <TrackCard key={t.id} t={t} />)}</div>
     </>
   );
 }

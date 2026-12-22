@@ -6,10 +6,12 @@ import { useAsync, useSite, dateTime } from '../lib.js';
 import { Countdown, Flag, StatusBadge, Time, Rel, TeamLogo } from '../components/ui.jsx';
 import { useLeague } from '../league.js';
 import { Feed, mergeFeed } from '../components/Feed.jsx';
-import { slugMap } from '../leaderboard-utils.js';
+import { slugMap, newestFirst } from '../leaderboard-utils.js';
 import { TrackCard } from './Tracks.jsx';
 import { ClassTag } from '../components/ClassTag.jsx';
 import { raceClassId } from '../classes.js';
+
+const HOME_TRACKS = 4;
 
 export default function Home() {
   const names = useMemberNames();
@@ -92,7 +94,9 @@ export default function Home() {
       )}
 
       <h2>Track records <Link className="more" to="/tracks">All leaderboards →</Link></h2>
-      <div className="grid">{tracks.map((t) => <TrackCard key={t.id} t={t} />)}</div>
+      {/* Newest tracks first; the main screen shows one row's worth, the rest are on the Leaderboards page. */}
+      <div className="grid">{newestFirst(tracks).slice(0, HOME_TRACKS).map((t) => <TrackCard key={t.id} t={t} />)}</div>
+      {tracks.length > HOME_TRACKS && <p className="dim small" style={{ marginTop: 10 }}>{tracks.length - HOME_TRACKS} older track{tracks.length - HOME_TRACKS === 1 ? '' : 's'} on <Link className="link" to="/tracks">All leaderboards →</Link></p>}
 
       <div className="cols">
         <section>

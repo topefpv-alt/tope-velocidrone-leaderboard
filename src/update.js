@@ -109,6 +109,7 @@ export async function runUpdate({ env = process.env, config = loadConfig(), stor
       id: t.id, name: info.name || t.name || `Track ${t.id}`, scenery: info.scenery || t.scenery || null,
       ...(t.raceMode ? { raceMode: t.raceMode } : {}), ...(t.official != null ? { official: t.official } : {}),
       ...(t.minPilots ? { minPilots: Number(t.minPilots) } : {}),
+      ...(t.addedAt ? { addedAt: t.addedAt } : {}),
       ...(t.classModelId ? { classModelId: t.classModelId, quadClassId: String(t.quadClass), quadClass: classLabel(t.quadClass, models) } : {}),
     };
     // Same track, other options (laps, class, custom flag): a different leaderboard, so start a new baseline.
@@ -238,6 +239,7 @@ const fromDbTrack = (r) => ({
   id: Number(r.track_id), name: r.name, official: r.official, raceMode: r.race_mode,
   ...(r.min_pilots !== undefined ? { minPilots: Number(r.min_pilots) || 0 } : {}),
   ...(r.quad_class ? { quadClass: r.quad_class } : {}),
+  ...(r.created_at ? { addedAt: r.created_at } : {}),
 });
 const toDbTrack = (t, i) => ({
   track_id: Number(t.id), name: String(t.name || `Track ${t.id}`).slice(0, 80), official: t.official ?? true,
