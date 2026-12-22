@@ -139,3 +139,13 @@ test('FRL record badges logged before the minimum-pilots rule are removed', asyn
   assert.deepEqual(deleted.sort(), [7, 8]);
   assert.ok(closed.includes('track:*') && closed.includes('record'));
 });
+
+test('two-track time trial: the finisher badge goes to everyone with a time on either track', () => {
+  const pilots = entries().map((e, i) => ({ ...e, seedTime: i === 0 ? 61 : null }));
+  const tt = { id: 'xmas', name: 'Christmas TT', format: 'time_trial', status: 'finished', startsAt: day(1), pilots, results: {},
+    settings: { track2: { id: 42082 }, badge: { name: 'Christmas Time Trials 2026', icon: '🎄' }, qualifying: { sync: true, opensAt: day(1), closesAt: day(2) } },
+    qualifyingStatus: { trackTimes: { e1: [30, 31], e2: [29, null], e3: [null, 33] } } };
+  const L = makeLeague([tt], profiles, teams);
+  const has = (u) => L.pilotBadges(`p:${u}`).some((b) => b.id === 'event:xmas' && b.icon === '🎄');
+  assert.deepEqual(['u1', 'u2', 'u3', 'u4'].map(has), [true, true, true, false]);
+});

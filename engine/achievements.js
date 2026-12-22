@@ -159,12 +159,14 @@ export function pilotStats({ events, built, identity, ratings, keys = [] }) {
       for (const [k, [from, to]] of seen) get(k).bestClimb = Math.max(get(k).bestClimb, to - from);
     }
 
-    // Event badge (set on the race): everyone who finished it, i.e. has a time in a time
-    // trial or flew a heat (themselves, or their team in a relay).
+    // Event badge (set on the race): everyone who took part, i.e. has a time in a time
+    // trial (on either track of a two-track trial) or flew a heat (themselves, or their team in a relay).
     const eb = ev.settings?.badge;
     if (eb?.name && finished) {
       const badge = { id: `event:${ev.id}`, icon: eb.icon || '🎖️', name: String(eb.name), desc: `Finished ${ev.name}`, at: eventEnd(ev), eventId: ev.id };
-      const done = tt ? ev.pilots.filter((p) => Number.isFinite(p.seedTime))
+      // Time trial: a time on any of its tracks counts (two-track trials keep each track's time).
+      const flewTt = (p) => Number.isFinite(p.seedTime) || (ev.qualifyingStatus?.trackTimes?.[p.id] || []).some(Number.isFinite);
+      const done = tt ? ev.pilots.filter(flewTt)
         : relay ? ev.pilots.filter((p) => p.team && b.heats.some((h) => ev.results?.[h.id]?.entries?.some((e) => e.pilotId === p.team)))
         : ev.pilots.filter((p) => flown.has(p.id));
       for (const p of done) get(idOf.get(p.id)).eventBadges.push(badge);
