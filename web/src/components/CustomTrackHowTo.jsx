@@ -29,3 +29,19 @@ export function CustomTrackHowTo({ name, id, tracks }) {
     </div>
   );
 }
+
+const LAPS = { 3: '1 lap', 6: '3 laps', 10: 'weekly time trial' };
+
+/**
+ * Which race mode to pick in VelociDrone's track options so the laps count.
+ * A class race on 3 laps is "Single Class - 3 Laps" (the game's own wording).
+ */
+export function ModeTip({ raceMode = 6, classId, what = 'this leaderboard', classTitle }) {
+  const option = classId && Number(raceMode) === 6 ? 'Single Class - 3 Laps' : null;
+  return (
+    <div className="help-card mode-tip">
+      <b>Track options:</b> choose {option ? <b>{option}</b> : <>the <b>{LAPS[raceMode] || '3 laps'}</b> race mode</>}
+      {classId && classTitle ? <> and fly a {classTitle} quad</> : null} to take part in {what}. Laps flown in any other mode don't count.
+    </div>
+  );
+}

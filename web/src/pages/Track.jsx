@@ -1,13 +1,13 @@
 import { useMemberNames, PilotName } from '../names.jsx';
 import { ClassTag } from '../components/ClassTag.jsx';
-import { trackClassId } from '../classes.js';
+import { trackClassId, classTitle } from '../classes.js';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useSite, dateOnly } from '../lib.js';
 import { Flag, Loading, Rel, Search, Time, TimeGap } from '../components/ui.jsx';
 import { Feed } from '../components/Feed.jsx';
 import { slugMap, slugOf } from '../leaderboard-utils.js';
-import { CustomTrackHowTo } from '../components/CustomTrackHowTo.jsx';
+import { CustomTrackHowTo, ModeTip } from '../components/CustomTrackHowTo.jsx';
 import { useAuth } from '../auth.jsx';
 
 export default function Track() {
@@ -37,6 +37,7 @@ export default function Track() {
           <h1>{t.name}</h1>
           <p className="lead">{rows.length} {meta?.registeredOnly ? 'FRL ' : ''}pilots{t.lastChange && <> · last new time <Rel iso={t.lastChange} /></>}</p>
           {t.official === false && <CustomTrackHowTo name={t.name} id={t.id} />}
+          <ModeTip raceMode={t.raceMode ?? 6} classId={trackClassId(t)} classTitle={trackClassId(t) ? classTitle(trackClassId(t)) : null} what="this leaderboard" />
         </div>
         {rows[0] && (
           <div className="card glow" style={{ minWidth: 240 }}>

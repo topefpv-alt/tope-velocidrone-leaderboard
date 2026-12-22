@@ -434,3 +434,14 @@ tr.me-row td:first-child, .bracket-row.me-row, .heat-line.me-row { box-shadow: i
 .card-left { display: flex; align-items: center; }
 .tt-ends .ticker { color: var(--cyan); }
 .track-howto-list { margin: 6px 0 4px; padding-left: 18px; }
+
+/* Pilot rankings: top 3 badges, with every badge on hover */
+.top-badges { position: relative; display: inline-flex; align-items: center; gap: 3px; cursor: default; outline: none; white-space: nowrap; }
+.top-badges .tb-icon { font-size: 1.05rem; line-height: 1; }
+.top-badges .tb-more { font-size: .72rem; color: var(--muted, #8a93a6); margin-left: 3px; }
+.top-badges .tb-pop { display: none; position: absolute; z-index: 30; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 220px; max-width: 300px; max-height: 320px; overflow: auto;
+  background: var(--panel, #161b26); border: 1px solid var(--line, #2a3142); border-radius: 10px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); text-align: left; white-space: normal; }
+.top-badges:hover .tb-pop, .top-badges:focus .tb-pop, .top-badges:focus-within .tb-pop { display: flex; flex-direction: column; gap: 4px; }
+.top-badges .tb-pop b { font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted, #8a93a6); margin-bottom: 2px; }
+.top-badges .tb-row { display: flex; gap: 8px; align-items: center; font-size: .86rem; }
+.mode-tip { margin-top: 10px; }

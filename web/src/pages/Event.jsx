@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { RaceClass } from '../components/ClassTag.jsx';
-import { raceClassId } from '../classes.js';
+import { raceClassId, classTitle } from '../classes.js';
 import { useAuth } from '../auth.jsx';
 import { useAsync, useSite, dateTime, formatTime, leagueTime, leagueClock } from '../lib.js';
 import { buildEvent, estimateSchedule, FORMATS, nextHeatFor, settingsFor, seedOrder as seedOrderOf, heatsStartAt } from '../../../engine/index.js';
@@ -11,7 +11,7 @@ import { BracketView } from '../components/Bracket.jsx';
 import { ResultModal } from '../components/ResultModal.jsx';
 import { hasRole } from '../roles.jsx';
 import { withProfileTeams, raceView } from '../league.js';
-import { CustomTrackHowTo } from '../components/CustomTrackHowTo.jsx';
+import { CustomTrackHowTo, ModeTip } from '../components/CustomTrackHowTo.jsx';
 
 export default function EventPage() {
   const { id } = useParams();
@@ -105,6 +105,11 @@ export default function EventPage() {
             </div>
           )}
           <QualifyingBanner event={event} />
+          {event.settings?.qualifying?.sync && event.status !== 'finished' && (() => {
+            const cls = raceClassId(event, meta.data?.tracks || []);
+            const lt = (meta.data?.tracks || []).find((t) => String(t.id) === String(event.trackId));
+            return <ModeTip raceMode={lt?.raceMode ?? 6} classId={cls} classTitle={cls ? classTitle(cls) : null} what={event.format === 'time_trial' ? 'the time trial' : 'qualifying'} />;
+          })()}
           {event.format === 'time_trial' && event.settings?.track2
             ? <CustomTrackHowTo tracks={[
               { id: event.trackId, name: event.trackName, custom: customTrack },
